@@ -162,8 +162,11 @@ func Fetch(ctx context.Context, rawURL string, d *net.Dialer) (netip.Addr, error
 }
 
 func fetch(ctx context.Context, rawURL string, dial func(ctx context.Context, network, addr string) (net.Conn, error), tlsConf *tls.Config) (netip.Addr, error) {
+	// One request per Transport (the dialer is bound to this path), so no
+	// keep-alive: a dropped Transport never closes its idle connection.
 	client := &http.Client{Timeout: 6 * time.Second, Transport: &http.Transport{
 		Proxy: nil, DialContext: dial, ForceAttemptHTTP2: false, TLSClientConfig: tlsConf,
+		DisableKeepAlives: true,
 	}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {

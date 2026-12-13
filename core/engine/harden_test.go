@@ -293,7 +293,8 @@ func TestHardenPlanAndApply(t *testing.T) {
 	if fi, _ := os.Stat(pl.To.ConfigDir); fi.Mode().Perm() != 0o700 {
 		t.Errorf("new dir mode %v", fi.Mode().Perm())
 	}
-	if res.DowntimeMS <= 0 {
+	// The fake switches instantly, so the downtime can round to 0 ms.
+	if res.DowntimeMS < 0 {
 		t.Errorf("downtime %d", res.DowntimeMS)
 	}
 
