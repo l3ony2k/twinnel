@@ -90,6 +90,8 @@ func Check(ctx context.Context, o Options) (Result, error) {
 	req.Header.Set("User-Agent", UserAgent)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	client := &http.Client{Transport: &http.Transport{Proxy: o.Proxy, ForceAttemptHTTP2: true}}
+	// A dropped Transport never closes its idle connection on its own.
+	defer client.CloseIdleConnections()
 	resp, err := client.Do(req)
 	if err != nil {
 		return res, err

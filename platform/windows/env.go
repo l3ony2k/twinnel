@@ -138,6 +138,16 @@ func DefaultTailscaleBin() string {
 	return filepath.Join(pf, "Tailscale", "tailscale.exe")
 }
 
+// controllerHTTP is the default Options.HTTP, shared by every Env: an Env
+// is made per health run, and a Transport of its own would keep its
+// keep-alive connection to the controller open after the Env is dropped
+// (IdleConnTimeout 0). Never through a proxy: the controller is local.
+var controllerHTTP = &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
+	Proxy:               nil,
+	MaxIdleConnsPerHost: 4,
+	IdleConnTimeout:     90 * time.Second,
+}}
+
 // New returns an Env with defaults filled in.
 func New(opt Options) *Env {
 	if opt.Sys == nil {
@@ -148,7 +158,7 @@ func New(opt Options) *Env {
 	}
 	if opt.HTTP == nil {
 		// Never use a proxy for the local controller.
-		opt.HTTP = &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil}}
+		opt.HTTP = controllerHTTP
 	}
 	readConfig := opt.ReadFile
 	if opt.ReadFile == nil {

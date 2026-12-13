@@ -45,6 +45,17 @@ func reloadWith(ctx context.Context, c Controller, path string, force bool) erro
 	return c.Reload(ctx, path)
 }
 
+// controllerHTTP is the client of every HTTPController without its own.
+// One shared Transport: a Transport made per request keeps its keep-alive
+// connection open for good once it is dropped (IdleConnTimeout 0), which
+// leaked one loopback port per status look until the machine ran out of
+// ephemeral ports. Never through a proxy: the controller is local.
+var controllerHTTP = &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{
+	Proxy:               nil,
+	MaxIdleConnsPerHost: 4,
+	IdleConnTimeout:     90 * time.Second,
+}}
+
 // HTTPController talks to mihomo's external-controller.
 type HTTPController struct {
 	Addr   string // host:port or http://host:port
@@ -81,8 +92,7 @@ func (c *HTTPController) do(ctx context.Context, method, path string, body any) 
 	}
 	cl := c.HTTP
 	if cl == nil {
-		// Never through a proxy: the controller is local.
-		cl = &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{Proxy: nil}}
+		cl = controllerHTTP
 	}
 	resp, err := cl.Do(req)
 	if err != nil {
