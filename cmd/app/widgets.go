@@ -81,13 +81,36 @@ var labelGrown float32
 // being cut ("后台助手服务（Windows 服务）" in Microsoft YaHei UI).
 const labelMax = 200
 
+// cardLabels is set while the overview's cards draw (ovCard): their kv
+// rows share a column of their own, as wide as their widest label
+// (cardLabelGrown), not the pages' column, which a long label on another
+// page widens up to labelMax and which would leave a half-width card's
+// values too little room (its controls ran past the box).
+var cardLabels bool
+
+// cardLabelGrown is the widest label of the overview's cards since the
+// language was set; setLayout resets it.
+var cardLabelGrown float32
+
 // labelCol is the label column kv rows share.
-func labelCol() float32 { return max(labelWidth, labelGrown) }
+func labelCol() float32 {
+	if cardLabels {
+		return cardLabelGrown
+	}
+	return max(labelWidth, labelGrown)
+}
 
 // growLabel widens the column to need (capped at labelMax) and reports
 // whether it grew.
 func growLabel(need float32) bool {
 	need = min(need, labelMax)
+	if cardLabels {
+		if need <= cardLabelGrown {
+			return false
+		}
+		cardLabelGrown = need
+		return true
+	}
 	if need <= labelCol() {
 		return false
 	}

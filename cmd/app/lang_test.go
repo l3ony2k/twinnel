@@ -51,3 +51,28 @@ func TestLabelColumnGrows(t *testing.T) {
 		t.Fatalf("setLayout kept the grown column: %v", labelCol())
 	}
 }
+
+// The overview's cards size their label column to their own labels: a
+// long label on another page, which widens the pages' column, does not
+// widen theirs (it left a half-width card's controls past its box).
+func TestCardLabelColumnIsItsOwn(t *testing.T) {
+	defer func() { cardLabels = false; setLayout("zh-Hans") }()
+	setLayout("zh-Hans")
+	growLabel(labelMax) // a long label on a settings page
+	cardLabels = true
+	if !growLabel(60) || labelCol() != 60 {
+		t.Fatalf("card column %v, want 60", labelCol())
+	}
+	if growLabel(50) || labelCol() != 60 {
+		t.Fatal("a narrower card label changed the column")
+	}
+	cardLabels = false
+	if labelCol() != labelMax {
+		t.Fatalf("pages' column %v, want the cap", labelCol())
+	}
+	setLayout("en")
+	cardLabels = true
+	if labelCol() != 0 {
+		t.Fatalf("setLayout kept the cards' column: %v", labelCol())
+	}
+}

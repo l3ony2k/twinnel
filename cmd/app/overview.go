@@ -101,7 +101,11 @@ func ovCard(c *ui.Context, title, tip string, trailing func(), body func()) ui.E
 				trailing()
 			}
 		})
-		groupBox(c, t).Grow(1).Children(body)
+		groupBox(c, t).Grow(1).Children(func() {
+			cardLabels = true // the cards' own label column
+			defer func() { cardLabels = false }()
+			body()
+		})
 	})
 }
 
