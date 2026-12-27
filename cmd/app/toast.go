@@ -79,7 +79,7 @@ func toastKind(ts ui.Toast) (kind, text string) {
 // toasts builds the window's toasts with Twinnel's look. Call once per frame
 // of the main window (mainView), after the page.
 func (a *app) toasts(c *ui.Context) {
-	left := a.side.widthOf(a.side.mode) // centred on the page pane, not the window
+	left := a.side.widthOf(a.side.shown()) // centred on the page pane, not the window
 	var replaced []string
 	ui.ToastViewportBase(c, func(viewport ui.Element, list []ui.Toast) {
 		viewport.Padding(0, 16, toastBottom, left+16).AlignItems(ui.Center).Gap(8)

@@ -79,6 +79,9 @@ type app struct {
 	// panelShotH is the content height shot mode's panel was last sized
 	// to (fitShotPanel).
 	panelShotH int
+	// panelFills: the open panel is a layer surface over the work area
+	// (Linux, panel_linux.go), which its content does not size.
+	panelFills bool
 	// shotSnap overrides the snapshot of the flyout and the main window in
 	// shot mode (shots_flyout.go, shots_infotips.go).
 	shotSnap func(*status.Snapshot)
@@ -142,6 +145,7 @@ func main() {
 	a.notes = newNotifier()
 	a.theme = os.Getenv("TWINNEL_THEME")
 	initLang()
+	setProgramName() // before MyGo starts GTK (programname_linux.go)
 	mygo.App.SetName(i18n.T.AppName)
 	// MyGo's own files (window-state.json) go next to app.json, whatever
 	// the display name's case.
@@ -150,8 +154,9 @@ func main() {
 	// Windows starts a second copy where macOS would activate the running
 	// one (the login entry, then the Start menu): one tray icon, and a
 	// second launch opens the window of the first.
-	if runtime.GOOS == "windows" && !a.shotMode {
-		if !mygo.App.RequestSingleInstanceLock() {
+	// Linux starts a second copy too, from the desktop's launcher.
+	if runtime.GOOS != "darwin" && !a.shotMode {
+		if !requestInstanceLock(os.Getenv) {
 			return
 		}
 		mygo.App.OnSecondInstance(func(args []string, _ string) { mygo.RunOnMain(func() { a.secondLaunch(args) }) })
@@ -269,6 +274,7 @@ func (a *app) ready() {
 		// others, a double click on GNOME) opens the panel.
 		a.tray.SetMenu(a.trayMenu())
 		a.tray.OnClick(a.togglePanel)
+		followLightScheme(a.tray)
 		a.checkTrayHost() // no tray to show the icon: open the window instead
 	default:
 		a.tray.OnClick(a.togglePanel)
@@ -506,7 +512,7 @@ func (a *app) openMain() {
 		Vibrancy:       a.sidebarMaterial(),
 		Width:          a.winWidth(),
 		Height:         a.winHeight(),
-		MinWidth:       760,
+		MinWidth:       plat.minWindowW,
 		MinHeight:      480,
 		StateKey:       a.stateKey(),
 		Hidden:         a.shotMode, // never shown: captured from memory
@@ -533,7 +539,7 @@ func (a *app) openMain() {
 // winWidth is 980, or TWINNEL_SHOTS_WIDTH in shot mode (narrow/wide passes).
 func (a *app) winWidth() int {
 	if a.shotMode {
-		if w, err := strconv.Atoi(os.Getenv("TWINNEL_SHOTS_WIDTH")); err == nil && w >= 760 {
+		if w, err := strconv.Atoi(os.Getenv("TWINNEL_SHOTS_WIDTH")); err == nil && w >= plat.minWindowW {
 			return w
 		}
 	}

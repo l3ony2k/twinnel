@@ -18,13 +18,19 @@ import (
 
 // The tray panel on Linux. AppIndicator (StatusNotifierItem) tells neither
 // where the icon is nor where it was clicked, and on Wayland an app cannot
-// place a plain window. So the panel is a panel window (WindowOptions.Panel):
-// on compositors with wlr-layer-shell (Hyprland, KDE Plasma, Sway) a layer
-// surface MyGo anchors at the corner panelOrigin picks, out of the way of
-// the bars' exclusive zones; on X11 a utility window there (or at the
-// pointer); on GNOME Wayland, which places it itself, wherever Mutter puts
-// it. It closes as it loses the keyboard, on Escape, and on a second
-// activation of the icon.
+// place a plain window. So the panel is a panel window (WindowOptions.Panel)
+// at the corner TWINNEL_PANEL_POSITION or the desktop picks (panelDefault):
+//
+//   - On compositors with wlr-layer-shell (Hyprland, KDE Plasma, Sway) it is
+//     a layer surface that covers the whole output less the bars
+//     (fillWorkArea), transparent but for the panel in its corner. Such a
+//     surface holds the keyboard as long as it shows and so never blurs: a
+//     click beside the panel lands on the rest of the surface and closes it.
+//   - On X11 it is a utility window at that corner (or at the pointer), and
+//     on GNOME Wayland one where Mutter puts it; both close as they lose the
+//     keyboard.
+//
+// Escape and a second activation of the icon close it everywhere.
 
 // panelClosedAt is when the panel last closed. Main thread only.
 var panelClosedAt time.Time
@@ -51,28 +57,38 @@ func (a *app) openPanelWindow() {
 		h = a.panelShotH
 	}
 	x, y := placePanel(panelWidth, h, pos)
+	fills := false // a layer surface over the work area
 	var p *mygo.Window
 	p = mygo.NewWindow(mygo.WindowOptions{
-		Title:         i18n.T.AppName,
-		Width:         panelWidth,
-		Height:        h,
-		X:             x,
-		Y:             y,
-		Panel:         true,
-		Frameless:     true,
-		Transparent:   true, // panelView draws its rounded box
-		DisableResize: true,
+		Title:       i18n.T.AppName,
+		Width:       panelWidth,
+		Height:      h,
+		X:           x,
+		Y:           y,
+		Panel:       true,
+		Frameless:   true,
+		Transparent: true, // panelView draws its rounded box
+		Hidden:      true, // until it is placed
 		Content: ui.View(func(c *ui.Context) {
 			if c.Shortcut(0, ui.KeyEscape) {
 				p.Close()
+				return
+			}
+			if fills {
+				a.panelInCorner(c, pos, p.Close)
 				return
 			}
 			a.panelView(c)
 		}),
 	})
 	a.panel = p
+	fills = fillWorkArea(p.NativeHandle())
+	a.panelFills = fills
 	p.OnBlur(func() { p.Close() })
 	p.OnResize(func() { // the content's height came in: keep a bottom corner on the bar
+		if fills {
+			return
+		}
 		_, wh := p.Size()
 		if nx, ny := placePanel(panelWidth, wh, pos); nx != x || ny != y {
 			x, y = nx, ny
@@ -81,11 +97,11 @@ func (a *app) openPanelWindow() {
 	})
 	p.OnClosed(func() {
 		if a.panel == p {
-			a.panel = nil
+			a.panel, a.panelFills = nil, false
 		}
 		panelClosedAt = time.Now()
 	})
-	p.Focus()
+	p.Show()
 }
 
 // placePanel is the panel's origin on the primary display for pos; the

@@ -86,3 +86,27 @@ func TestSidebarCycleAndConfig(t *testing.T) {
 		}
 	}
 }
+
+// TestSidebarNarrowWindow: a window too narrow for the expanded sidebar
+// shows the rail, the toggle works from what is shown, and the user's
+// mode comes back with the room.
+func TestSidebarNarrowWindow(t *testing.T) {
+	s := sidebarState{narrow: true}
+	if s.shown() != sideRail || s.layoutMode() != sideRail || s.mode != sideExpanded {
+		t.Fatalf("narrow: shown %v layout %v mode %v", s.shown(), s.layoutMode(), s.mode)
+	}
+	s.setMode(s.shown().next())
+	if s.shown() != sideHidden || s.layoutMode() != sideRail {
+		t.Errorf("toggled: shown %v layout %v", s.shown(), s.layoutMode())
+	}
+	s.setMode(s.shown().next())
+	s.narrow = false
+	if s.shown() != sideExpanded {
+		t.Errorf("wide again: shown %v", s.shown())
+	}
+	for _, goos := range []string{"darwin", "windows"} {
+		if w := platformFor(goos).minWindowW; w < sideNarrowW {
+			t.Errorf("%s: minWindowW %d turns the sidebar into the rail", goos, w)
+		}
+	}
+}

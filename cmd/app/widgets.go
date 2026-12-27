@@ -427,14 +427,14 @@ func small(c *ui.Context, s string) ui.Element {
 
 // kv draws a label and a value on one row.
 func kv(c *ui.Context, label, value string) {
-	kvWith(c, label, func() {
+	kvLine(c, label, "", nil, plat.rowMinHeight, func() {
 		num(ui.Text(c, value).Grow(1).SingleLine().Selectable())
 	})
 }
 
 // kvMono is kv for a technical value (mono): a path, a PID, an address.
 func kvMono(c *ui.Context, label, value string) {
-	kvWith(c, label, func() {
+	kvLine(c, label, "", nil, plat.rowMinHeight, func() {
 		monoText(c, value).Grow(1).SingleLine().Selectable().Tooltip(value)
 	})
 }
@@ -446,7 +446,7 @@ func kvWith(c *ui.Context, label string, body func()) {
 
 // kvTip is kv with an ⓘ after the label (infoTip): what the row means.
 func kvTip(c *ui.Context, label, tip, value string) {
-	kvTipWith(c, label, tip, nil, func() {
+	kvLine(c, label, tip, nil, plat.rowMinHeight, func() {
 		num(ui.Text(c, value).Grow(1).SingleLine().Selectable())
 	})
 }
@@ -454,7 +454,12 @@ func kvTip(c *ui.Context, label, tip, value string) {
 // kvTipWith is kvWith with an ⓘ after the label when tip is not empty;
 // more is its 了解更多.
 func kvTipWith(c *ui.Context, label, tip string, more func(), body func()) {
-	ui.Row(c).Gap(12).AlignItems(ui.Center).MinHeight(plat.rowMinHeight).Children(func() {
+	kvLine(c, label, tip, more, plat.rowMinHeight, body)
+}
+
+// kvLine is a key–value row at least h tall.
+func kvLine(c *ui.Context, label, tip string, more func(), h float32, body func()) {
+	ui.Row(c).Gap(12).AlignItems(ui.Center).MinHeight(h).Children(func() {
 		kvLabel(c, label, tip, more, 0)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Children(body)
 	})

@@ -324,7 +324,7 @@ func (a *app) agentCLIRow(c *ui.Context, s status.Snapshot) {
 		return
 	}
 	links := a.cliLinks()
-	ui.Row(c).Gap(12).AlignItems(ui.Center).MinHeight(plat.rowMinHeight).Children(func() {
+	a.wrapNarrow(ui.Row(c).Gap(12).AlignItems(ui.Center).MinHeight(plat.rowMinHeight)).Children(func() {
 		settingsLabel(c, T.AgentCLI, T.TipAgentCLI)
 		if len(links) > 0 {
 			for _, l := range links {
@@ -365,7 +365,7 @@ func (a *app) agentCLIRow(c *ui.Context, s status.Snapshot) {
 func (a *app) agentConnectRow(c *ui.Context) {
 	T := i18n.T
 	v := &a.agent
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+	a.wrapNarrow(ui.Row(c).Gap(12).AlignItems(ui.Center)).Children(func() {
 		settingsLabel(c, T.AgentConnect, "")
 		selectorBar(c.Key("ag-client"), &v.client, "Claude Code", "Codex", "Cursor", T.AgentClientOther)
 		ui.Spacer(c)

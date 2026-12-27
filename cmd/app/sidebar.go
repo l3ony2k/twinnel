@@ -80,6 +80,10 @@ type sidebarState struct {
 	// content laid out so, which slides out of and back into view.
 	last  sidebarMode
 	width float32 // expanded width; 0 = the default
+	// narrow is true while the window is narrower than sideNarrowW: an
+	// expanded sidebar shows as the rail then (shown); mode stays what
+	// the user chose.
+	narrow bool
 	// While the divider is dragged: raw is where the pointer put the
 	// sidebar's edge, which the mode and the width follow (sideSnap).
 	dragging bool
@@ -138,12 +142,36 @@ func (s *sidebarState) expandedW() float32 {
 	return max(plat.sidebarWidth, s.minW())
 }
 
+// sideNarrowW is the window width under which an expanded sidebar gives
+// its room to the page. Only Linux's window gets narrower
+// (plat.minWindowW).
+const sideNarrowW = 760
+
+// fit is the mode m shows as in this window.
+func (s *sidebarState) fit(m sidebarMode) sidebarMode {
+	if s.narrow && m == sideExpanded {
+		return sideRail
+	}
+	return m
+}
+
+// wrapNarrow lets a row of controls wrap in a narrow window.
+func (a *app) wrapNarrow(row ui.Element) ui.Element {
+	if a.side.narrow {
+		row.Wrap()
+	}
+	return row
+}
+
+// shown is the mode the sidebar is in on screen.
+func (s *sidebarState) shown() sidebarMode { return s.fit(s.mode) }
+
 // layoutMode is the mode the sidebar's content is laid out in.
 func (s *sidebarState) layoutMode() sidebarMode {
 	if s.mode == sideHidden {
-		return s.last
+		return s.fit(s.last)
 	}
-	return s.mode
+	return s.shown()
 }
 
 // widthOf is the sidebar's width in a mode.
@@ -207,7 +235,7 @@ func (a *app) sidebarFrame(c *ui.Context, body func()) {
 	if plat.sidebarKey != 0 { // Linux: F9, as GNOME's apps (Files, Settings)
 		windowKey(c, 0, plat.sidebarKey, a.toggleSidebar)
 	}
-	frame := ui.Row(c.Key("side-frame")).Width(s.widthOf(s.mode)).Shrink(0).Clip().AlignItems(ui.Stretch)
+	frame := ui.Row(c.Key("side-frame")).Width(s.widthOf(s.shown())).Shrink(0).Clip().AlignItems(ui.Stretch)
 	if !s.dragging {
 		frame.Transition(sideMotion)
 	}
@@ -234,7 +262,7 @@ func (a *app) toggleSidebar() {
 	}
 	s.toggled = time.Now()
 	s.load(a.cfg)
-	s.setMode(s.mode.next())
+	s.setMode(s.shown().next())
 	a.saveSidebar()
 	if a.win != nil {
 		a.win.Invalidate()
@@ -322,7 +350,7 @@ func (a *app) sideToggleX(c *ui.Context) float32 {
 		return (sideRailFluent - sideToggleWidth()) / 2
 	}
 	l := c.TitleBar().Left
-	if a.side.mode == sideRail {
+	if a.side.shown() == sideRail {
 		x := sideRailW + sideToggleRailInset
 		if !plat.trafficLights && l > 0 { // the desktop's buttons on the left may be wider than the rail
 			x = max(x, l+sideToggleRailInset)
@@ -364,10 +392,15 @@ func sideToggleRadius() float32 {
 	return toolbarItemH / 2
 }
 
-// railRowWidth is a rail row's width (railRowW; Windows' compact items).
+// railRowWidth is a rail row's width: railRowW, Windows' compact items, or
+// what Linux's narrow rail leaves between its paddings (the list clips a
+// wider row, corners and all).
 func railRowWidth() float32 {
 	if plat.fluent {
 		return railRowFluent
+	}
+	if !plat.trafficLights {
+		return sideRailMin - 2*sidePadX()
 	}
 	return railRowW
 }
@@ -384,7 +417,7 @@ func sidePadX() float32 {
 // toolbarLead is the toolbar's left inset: the page's padding, or more
 // when the sidebar no longer covers the traffic lights and the toggle.
 func (a *app) toolbarLead(c *ui.Context) float32 {
-	clear := a.sideToggleX(c) + sideToggleWidth() + toolbarGap - a.side.widthOf(a.side.mode)
+	clear := a.sideToggleX(c) + sideToggleWidth() + toolbarGap - a.side.widthOf(a.side.shown())
 	return max(plat.pagePadX, clear)
 }
 
@@ -482,7 +515,7 @@ func (a *app) sidebarChrome(c *ui.Context, barH float32) {
 	if s.mode == sideHidden && !s.dragging {
 		return
 	}
-	shown := s.widthOf(s.mode)
+	shown := s.widthOf(s.shown())
 	grip := ui.Box(c.Key("side-grip")).Absolute().Left(max(shown-sideHandleW/2, 0)).Top(barH).Bottom(0).
 		Width(sideHandleW).Cursor(ui.CursorResizeEW).Role(ui.RoleSplitter).Label(T.SidebarResize)
 	dx, _, held := grip.Dragged()
@@ -520,7 +553,7 @@ func railRow(c *ui.Context, it navItem, chosen, active bool) bool {
 	}
 	_, itemRole := navRoles()
 	row := ui.Row(c.Key("nav:" + it.id)).Width(railRowWidth()).AlignSelf(ui.Center).Height(rowH).AlignItems(ui.Center).Justify(ui.Center).
-		Radius(navSelRadius).Tooltip(tip).Role(itemRole).Label(tip).AccessSelected(chosen)
+		Tooltip(tip).Role(itemRole).Label(tip).AccessSelected(chosen)
 	if it.digit > 0 {
 		row.KeyShortcuts(ui.Cmd, it.key)
 	}
@@ -536,6 +569,7 @@ func railRow(c *ui.Context, it navItem, chosen, active bool) bool {
 			row.Background(navHoverFill(t))
 		}
 	case navNeutral:
+		row.Radius(navSelRadius)
 		if chosen {
 			row.Background(navNeutralFill(t, active))
 		}

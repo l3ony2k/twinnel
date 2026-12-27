@@ -222,18 +222,34 @@ func (a *app) logsBody(c *ui.Context, entries []mihomo.LogEntry) {
 	p := pal(t)
 	v := &a.logs
 	ui.Column(c).Grow(1).Gap(16).Children(func() {
+		// In a narrow window (sideNarrowW) the source and the search move
+		// out of the bar, to a row over the list.
+		narrow := a.side.narrow
+		source := func() {
+			selectorBar(c.Key("source"), &v.source, T.LogsSourceMihomo, T.LogsSourceTwinnel, T.LogsSourceHelper).Label(T.PageLogs)
+		}
+		if narrow {
+			ui.Row(c.Key("log-bar")).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+				source()
+				a.logSearch(c, 100).Grow(1).Shrink(1)
+			})
+		}
 		pageHeader(c, T.PageLogs, func() {
 			// What the bar holds, in the order it gives way: the source,
 			// its ⓘ, the search, the level as a pop-up (its value names
 			// it), then 暂停 and 清空 as icons. It fits a 900 pt window in
 			// every language; the title never drops (R-kubai-1).
-			selectorBar(c.Key("source"), &v.source, T.LogsSourceMihomo, T.LogsSourceTwinnel, T.LogsSourceHelper).Label(T.PageLogs)
+			if !narrow {
+				source()
+			}
 			infoTipAbout(c, T.PageLogs, T.TipLogs, nil)
 			searchW := float32(200)
 			if v.width > 0 && v.width < 760 {
 				searchW = 140
 			}
-			a.logSearch(c, searchW)
+			if !narrow {
+				a.logSearch(c, searchW)
+			}
 			if a.levelMenu(c) && v.source == logsMihomo {
 				a.mon.ClearLogs()
 				a.mon.SetLogLevel(v.levelName())

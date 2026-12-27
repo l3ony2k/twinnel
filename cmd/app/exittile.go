@@ -209,12 +209,15 @@ func (a *app) exitTile(c *ui.Context, s status.Snapshot) {
 	})
 }
 
-// tileButton sizes a button inside a tile: a small control (22) on macOS
-// and Linux; on Windows the standard button, as tall as every other
+// tileButton sizes a button inside a tile: a small control on macOS (22) and
+// Linux (28); on Windows the standard button, as tall as every other
 // (4.2).
 func tileButton(b ui.Element) ui.Element {
 	if plat.fluent {
 		return b
+	}
+	if plat.adwaita { // 14 px text: 22 cut the button to its text's height
+		return b.Height(28)
 	}
 	return b.Height(22)
 }
