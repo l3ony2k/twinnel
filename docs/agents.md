@@ -103,6 +103,7 @@ Every helper command prints the helper's result (`core/rpc` types; field names a
 | `compose --apply\|--preview` | `rpc.ApplyResult`, `rpc.ComposeResult` |
 | `settings` | `rpc.Settings` (with `agent`) |
 | `kernel …`, `service …`, `tailnet refresh`, `events` | the matching `rpc` result |
+| `controller credentials` | `rpc.ControllerCredentials` (holds the secret) |
 | `helper status\|info\|inventory\|health\|plans\|adopt\|discard\|secure-controller\|harden\|undo` | the matching `rpc` result |
 | `helper uninstall --dry-run`, `helper upgrade --check` | the plan / the version check |
 | `helper install`, `helper restart`, `helper upgrade` | `OpResult`: `{"op","ok","dry_run","output":[lines],"error"}` |

@@ -117,6 +117,7 @@ twinnel history                     # 合成历史；twinnel history rollback ID
 twinnel kernel check                # mihomo 内核：list | check | install | rollback
 twinnel geo status                  # GEO 数据库：status | check | update [--proxy subscription] | auto weekly|off
 twinnel dashboard install           # 控制面板：status | check | install | update | open
+twinnel controller credentials      # mihomo 控制接口的地址和密钥，给桌面小组件和脚本用（--json）
 twinnel service restart mihomo      # 服务：status | start | stop | restart（mihomo、tailscaled）| install | uninstall（仅 mihomo）
 twinnel settings                    # 防泄漏组、共存开关、tailnet 解析器、历史条数、内核通道、自动应用
 twinnel tailnet refresh             # 立刻重读 tailnet 设备（helper 也会每 60 秒查一次）
