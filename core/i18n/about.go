@@ -15,6 +15,9 @@ type AboutStrings struct {
 	UpdateLatest      string
 	UpdateNewVersion  string // %s: the new version
 	UpdateDownload    string
+	UpdateInstall     string // replaces the app and starts it again
+	UpdateProgress    string // %d: percent downloaded
+	UpdateInstallFail string
 	UpdateNone        string // no release published (yet)
 	UpdateFailed      string // %s: the short reason
 	UpdateFailedPlain string // no reason Twinnel can word
@@ -48,6 +51,9 @@ var zhAbout = AboutStrings{
 	UpdateLatest:      "已是最新",
 	UpdateNewVersion:  "有新版本 %s",
 	UpdateDownload:    "下载",
+	UpdateInstall:     "更新并重启",
+	UpdateProgress:    "下载中 %d%%",
+	UpdateInstallFail: "更新失败",
 	UpdateNone:        "暂无发布版本",
 	UpdateFailed:      "检查失败：%s",
 	UpdateFailedPlain: "检查失败",

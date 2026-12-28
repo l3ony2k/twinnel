@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -132,5 +133,65 @@ func TestNeedsBundleTag(t *testing.T) {
 	}
 	if needsBundleTag(false) == "" {
 		t.Error("dev run shows no tag")
+	}
+}
+
+// After the app updated itself, its next start updates an older helper
+// once; one that matches or is not installed only clears the mark.
+func TestHelperAfterUpdate(t *testing.T) {
+	old := version.Version
+	defer func() { version.Version = old }()
+	version.Version = "0.3.0"
+	snap := func(st status.HelperState, v string) status.Snapshot {
+		s := status.Snapshot{Helper: status.Helper{State: st}}
+		if v != "" {
+			s.Helper.Status = &rpc.Status{HelperVersion: v}
+		}
+		return s // read-only: the update itself never starts here
+	}
+	for _, tc := range []struct {
+		name string
+		s    status.Snapshot
+		due  bool
+	}{
+		{"not known yet", snap(status.HelperNotRunning, ""), true},
+		{"not installed", snap(status.HelperNotInstalled, ""), false},
+		{"same version", snap(status.HelperConnected, "0.3.0"), false},
+		{"older", snap(status.HelperConnected, "0.2.0"), false},
+	} {
+		a := &app{cfgPath: filepath.Join(t.TempDir(), "app.json")}
+		a.setHelperUpdateDue(true)
+		if cfg, err := status.LoadConfig(a.cfgPath, func(string) string { return "" }); err != nil || !cfg.HelperUpdateDue {
+			t.Fatalf("not saved: %+v %v", cfg, err)
+		}
+		a.helperAfterUpdate(tc.s)
+		if a.cfg.HelperUpdateDue != tc.due {
+			t.Errorf("%s: due = %v", tc.name, a.cfg.HelperUpdateDue)
+		}
+	}
+}
+
+// A failed install leaves the app running, says so and never restarts it;
+// an installed one starts the new version at 关于 with the helper due.
+func TestUpdateInstalled(t *testing.T) {
+	old := selfUpdater
+	defer func() { selfUpdater = old }()
+	var relaunched []string
+	selfUpdater.relaunch = func(args ...string) { relaunched = args }
+	a := &app{cfgPath: filepath.Join(t.TempDir(), "app.json")}
+	a.about.installing = true
+	a.updateInstalled(errNoUpdateFiles)
+	if a.about.installing || a.about.installErr == nil || a.cfg.HelperUpdateDue || relaunched != nil {
+		t.Errorf("failed: %+v %v", a.about, relaunched)
+	}
+	a.updateInstalled(nil)
+	if !a.cfg.HelperUpdateDue || len(relaunched) != 1 {
+		t.Fatalf("installed: due %v, relaunch %v", a.cfg.HelperUpdateDue, relaunched)
+	}
+	if o, err := launchRequest(relaunched, func(string) string { return "" }); err != nil || o.page != pageAbout {
+		t.Errorf("relaunch opens %+v %v", o, err)
+	}
+	if updatePercent(1, 0) != 0 || updatePercent(5, 10) != 50 || updatePercent(20, 10) != 100 {
+		t.Error("percent")
 	}
 }

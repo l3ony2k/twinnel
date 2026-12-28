@@ -54,6 +54,10 @@ type Config struct {
 	// is open, DockAlways, DockNever (a menu bar app only).
 	Dock string `json:"dock,omitempty"`
 
+	// HelperUpdateDue is set when the app updated itself: its next start
+	// updates the helper too, then clears it.
+	HelperUpdateDue bool `json:"helperUpdateDue,omitempty"`
+
 	// From the environment only, never saved. AllowWrites is on unless
 	// TWINNEL_READ_ONLY=1: a deny switch for development and test runs
 	// (shots, agents), not a product setting. What a control can change

@@ -11,6 +11,7 @@
 #   dist/PKGBUILD, dist/twinnel-bin.install     Arch Linux package of those archives
 #   dist/Twinnel_<version>_windows_<arch>.zip   Twinnel.exe, bin\twinnel.exe, bin\twinnel-helper.exe,
 #                                             install.ps1, INSTALL.md (--windows-app; any host)
+#   dist/Twinnel_<version>_update_<os>-<arch>.tar.gz  what 更新 in the app installs, with packaging/update.pub
 #   dist/SHA256SUMS
 #
 # Usage: scripts/build-release.sh [-v VERSION] [--no-app] [--targets "darwin/arm64 linux/amd64"]
@@ -169,6 +170,30 @@ fi
 # from v1.2.3-4-gabc, 0.0.0 for an untagged build.
 bundle_version="$(printf '%s' "$version" | sed -nE 's/^([0-9]+(\.[0-9]+){0,2}).*/\1/p')"
 bundle_version="${bundle_version:-0.0.0}"
+# Updates of the app itself (docs/release.md): with the public key in
+# packaging/update.pub (TWINNEL_UPDATE_PUBKEY names another file, for tests)
+# the app accepts updates signed with its private key, and each app also
+# comes as an update archive. Without it, 检查更新 links to the release page.
+update_pub="${TWINNEL_UPDATE_PUBKEY:-packaging/update.pub}"
+updates_json=""
+if [ -s "$update_pub" ]; then
+	updates_json="\"updates\": { \"publicKey\": \"$(tr -d '[:space:]' <"$update_pub")\", \"github\": \"l3ony2k/twinnel\", \"deltas\": 0 },"
+fi
+# add_updates puts them into $app_json, after the version line.
+add_updates() {
+	[ -n "$updates_json" ] || return 0
+	awk -v u="$updates_json" '{ print } /^[[:space:]]*"version":/ && !d { print "  " u; d = 1 }' "$app_json" >"$dist/.mygo.json.new"
+	cp "$dist/.mygo.json.new" "$app_json" && rm -f "$dist/.mygo.json.new"
+}
+# update_archive TARGET DIR ENTRY...: the entries of DIR that an update of
+# TARGET replaces. The release job signs the archives (scripts/updatepack).
+update_archive() {
+	[ -n "$updates_json" ] || return 0
+	local target="$1" dir="$2"
+	shift 2
+	go run ./scripts/updatepack pack -o "$dist/Twinnel_${version}_update_${target}.tar.gz" "$dir" "$@"
+	echo "    update: $dist/Twinnel_${version}_update_${target}.tar.gz"
+}
 res="cmd/app/resources"
 app_json="cmd/app/mygo.json"
 app_json_orig="$dist/.mygo.json.orig"
@@ -208,6 +233,7 @@ if [ -n "$darwin_app" ]; then
 			/^[[:space:]]*"name":/ && !done { match($0, /^[[:space:]]*/); printf "%s\"version\": \"%s\",\n", substr($0, 1, RLENGTH), v; done = 1 }
 		' "$app_json_orig" >"$app_json"
 		grep -q "\"version\": \"${bundle_version}\"" "$app_json" || { echo "could not set the app version in $app_json" >&2; exit 1; }
+		add_updates
 		echo "==> Twinnel.app ${bundle_version} (mygo $mygo_version)"
 		MYGO_LDFLAGS="$vflags" go run "github.com/egoist/mygo/cmd/mygo@${mygo_version}" build -platform "$app_platform" -o "$PWD/$dist/app" cmd/app
 		cleanup_app
@@ -236,6 +262,7 @@ if [ -n "$darwin_app" ]; then
 		# Finder's Compress does).
 		ditto -c -k --keepParent "$app_bundle" "$dist/$app_name.zip"
 		echo "    zip: $dist/$app_name.zip"
+		update_archive "darwin-$app_arch" "$(dirname "$app_bundle")" "$(basename "$app_bundle")"
 		dmg="$(find "$dist/app" -maxdepth 2 -name '*.dmg' | head -n 1)"
 		if [ -n "$dmg" ]; then
 			stage="$dist/.dmg-stage"
@@ -287,6 +314,7 @@ if [ -n "$linux_arches" ]; then
 		/^[[:space:]]*"name":/ && !done { match($0, /^[[:space:]]*/); printf "%s\"version\": \"%s\",\n", substr($0, 1, RLENGTH), v; done = 1 }
 	' "$app_json_orig" >"$app_json"
 	grep -q '"linux": { "webview": false' "$app_json" || { echo "could not set the linux section in $app_json" >&2; exit 1; }
+	add_updates
 	echo "==> Twinnel for Linux ($platforms, mygo $mygo_version)"
 	CGO_ENABLED=0 MYGO_LDFLAGS="$vflags" go run "github.com/egoist/mygo/cmd/mygo@${mygo_version}" build -platform "$platforms" -o "$PWD/$dist/app" cmd/app
 	cleanup_app
@@ -295,6 +323,12 @@ if [ -n "$linux_arches" ]; then
 	if [ "$appimage" = 1 ]; then pflags+=(--appimage); fi
 	for a in $linux_arches; do
 		scripts/package-linux-app.sh app -v "$version" -a "$a" -i "$dist/app/linux-$a" -o "$dist" ${pflags[@]+"${pflags[@]}"}
+		if [ -n "$updates_json" ]; then
+			# The installed directory (install.sh): not the installer's files.
+			tar -C "$dist" -xzf "$dist/Twinnel_${version}_linux_${a}_app.tar.gz"
+			update_archive "linux-$a" "$dist/Twinnel_${version}_linux_${a}_app" Twinnel bin VERSION
+			rm -rf "$dist/Twinnel_${version}_linux_${a}_app"
+		fi
 	done
 	scripts/package-linux-app.sh pkgbuild -v "$version" -o "$dist"
 fi
@@ -334,6 +368,7 @@ for t in $windows_app; do
 		/^[[:space:]]*"name":/ && !done { match($0, /^[[:space:]]*/); printf "%s\"version\": \"%s\",\n", substr($0, 1, RLENGTH), v; done = 1 }
 	' "$app_json_orig" >"$app_json"
 	mygo_version="$(go list -m -f '{{.Version}}' github.com/egoist/mygo)"
+	add_updates
 	echo "==> Twinnel.exe windows/$arch ${file_version} (mygo $mygo_version)"
 	GOFLAGS="-tags=mygo_nowebview" MYGO_LDFLAGS="$vflags" go run "github.com/egoist/mygo/cmd/mygo@${mygo_version}" \
 		build -platform "windows/$arch" -skip-installer -o "$PWD/$dist/app" cmd/app
@@ -348,6 +383,7 @@ for t in $windows_app; do
 	cp packaging/windows/install.ps1 "$stage/install.ps1"
 	cp docs/install.md "$stage/INSTALL.md"
 	cp LICENSE README.md "$stage/" 2>/dev/null || true
+	update_archive "windows-$arch" "$stage" Twinnel.exe bin
 	(cd "$dist/.win-stage" && zip -qr -X "../$name.zip" "$name")
 	rm -rf "$dist/.win-stage"
 	echo "    zip: $dist/$name.zip"

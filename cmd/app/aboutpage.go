@@ -32,6 +32,11 @@ type aboutView struct {
 	res      update.Result
 	err      error // the failed check; worded when drawn, in the UI language of the moment (N15)
 
+	canInstall bool  // this copy can replace itself (selfupdate.go)
+	installing bool  // downloading and installing the update
+	percent    int   // of the download
+	installErr error // the failed install
+
 	cliVersion string // `twinnel version --short`; "" unknown
 	cliLoaded  bool
 
@@ -100,17 +105,19 @@ func firstLine(s string) string {
 // checkUpdate asks GitHub Releases once (a read; nothing is downloaded).
 func (a *app) checkUpdate() {
 	v := &a.about
-	if v.checking {
+	if v.checking || v.installing {
 		return
 	}
-	v.checking, v.err = true, nil
+	v.checking, v.err, v.installErr = true, nil, nil
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		res, err := update.Check(ctx, update.Options{Proxy: systemProxy()})
+		can := err == nil && res.State == update.Available && selfUpdater.enabled()
 		mygo.RunOnMain(func() {
 			v := &a.about
 			v.checking, v.checked, v.res, v.err = false, true, res, err
+			v.canInstall = can
 			a.invalidate()
 		})
 	}()
@@ -168,7 +175,7 @@ func (a *app) aboutHeader(c *ui.Context) {
 				if v.err != nil {
 					label = T.Retry
 				}
-				b := pushButton(c.Key("check-update"), "").Label(label).Disabled(v.checking)
+				b := pushButton(c.Key("check-update"), "").Label(label).Disabled(v.checking || v.installing)
 				spin := showBusy(c, b, v.checking)
 				b.Children(func() {
 					turningIcon(c, iconRefresh, spin) // as every other 检查更新
@@ -204,10 +211,24 @@ func (a *app) updateOutcome(c *ui.Context) {
 			}
 		})
 	case !v.checked:
+	case v.installing:
+		num(small(c, fmt.Sprintf(T.UpdateProgress, v.percent))).SingleLine().Role(ui.RoleStatus)
+	case v.installErr != nil:
+		// The release page is the way left.
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Role(ui.RoleStatus).Children(func() {
+			ui.Icon(c, iconWarning).FontSize(iconInline).TextColor(t.Warning).Shrink(0).AccessHidden(true)
+			ui.Text(c, T.UpdateInstallFail).FontSize(plat.calloutSize).TextColor(pal(t).warnText).
+				SingleLine().Tooltip(status.ShortError(v.installErr))
+			ui.Link(c, T.UpdateDownload, v.res.URL).FontSize(plat.calloutSize)
+		})
 	case v.res.State == update.Available:
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			num(ui.Text(c, fmt.Sprintf(T.UpdateNewVersion, v.res.Latest)).FontSize(plat.calloutSize)).SingleLine()
-			ui.Link(c, T.UpdateDownload, v.res.URL).FontSize(plat.calloutSize)
+			if !v.canInstall {
+				ui.Link(c, T.UpdateDownload, v.res.URL).FontSize(plat.calloutSize)
+			} else if pushButton(c.Key("update-install"), T.UpdateInstall).Disabled(a.hm.running != "").Clicked() {
+				a.installUpdate()
+			}
 		})
 	case v.res.State == update.NoReleases:
 		small(c, T.UpdateNone).SingleLine()
