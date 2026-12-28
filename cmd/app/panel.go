@@ -126,9 +126,13 @@ func panelRow(c *ui.Context, label string) ui.Element {
 // panelMenuRow is a panelRow that opens a native menu just below it: a
 // host carries the menu (menuBelow) and the row, which the caller fills,
 // shows the host's hover and focus. disabled turns the menu off.
+// Every menu of the flyout opens through it: panelBlurCloses needs to know.
 func panelMenuRow(c *ui.Context, label string, disabled bool, items func(m *ui.Menu)) ui.Element {
 	t := c.Theme()
-	host := menuBelow(ui.Column(c).Label(label).Disabled(disabled).FocusRing(false).Menu(items))
+	host := menuBelow(ui.Column(c).Label(label).Disabled(disabled).FocusRing(false).Menu(func(m *ui.Menu) {
+		panelMenuAt = time.Now()
+		items(m)
+	}))
 	var row ui.Element
 	host.Children(func() {
 		row = ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingX(rowInset).MinHeight(panelRowH).

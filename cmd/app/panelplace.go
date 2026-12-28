@@ -2,6 +2,7 @@ package main
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -63,6 +64,22 @@ func panelOrigin(wa rect, w, h int, pos string, px, py int, ptrOK bool) (int, in
 	return max(left, right), top
 }
 
+// panelMenuAt is when a menu of the panel last opened (panelMenuRow).
+// Main thread only.
+var panelMenuAt time.Time
+
+// panelMenuBlur is how soon after a menu opens the panel's blur is the
+// menu's doing.
+const panelMenuBlur = 500 * time.Millisecond
+
+// panelBlurCloses reports whether the panel's loss of the keyboard at now
+// closes it. On Wayland a menu takes the keyboard from the panel it opens
+// from, which must stay under it. A surface over the work area (fills)
+// loses it to nothing else: a press beside the panel closes that one.
+func panelBlurCloses(fills bool, now time.Time) bool {
+	return !fills && now.Sub(panelMenuAt) > panelMenuBlur
+}
+
 // panelAlign is where pos puts the panel in a surface over the work area:
 // its place across and down.
 func panelAlign(pos string) (across, down ui.Align) {
@@ -80,14 +97,15 @@ func panelAlign(pos string) (across, down ui.Align) {
 }
 
 // panelInCorner draws the panel at pos in a surface that covers the work
-// area; a press beside it closes the panel, as a menu. A
-// press on the panel's own empty room falls through to the surface too,
-// and is left alone.
+// area; a press beside it closes the panel, as a menu. The backdrop that
+// takes that press is positioned, and so over the panel unless the panel
+// is raised (ZIndex): it would take the panel's clicks. A press on the
+// panel's own empty room falls through to it, and is left alone.
 func (a *app) panelInCorner(c *ui.Context, pos string, dismiss func()) {
 	across, down := panelAlign(pos)
 	c.Root().Background(ui.Transparent).Padding(panelMargin).AlignItems(across).Justify(down)
 	back := ui.Box(c.Key("panel-back")).Absolute().Top(0).Left(0).Right(0).Bottom(0).AccessHidden(true)
-	box := ui.Column(c.Key("panel-box")).Width(panelWidth).Shrink(0)
+	box := ui.Column(c.Key("panel-box")).Width(panelWidth).Shrink(0).ZIndex(1)
 	box.Children(func() { a.panelView(c) })
 	if back.Pressed() || back.RightClicked() {
 		if x, y, ok := back.PointerPosition(); ok && !box.LayoutBounds().Contains(x+back.LayoutBounds().X, y+back.LayoutBounds().Y) {
