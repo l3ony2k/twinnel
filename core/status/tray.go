@@ -68,18 +68,22 @@ func tailscaleDown(t Tailscale) bool {
 	return !t.State.Running()
 }
 
-// TrayToolTip is the menu bar icon's tooltip: the app, the overall state
-// and what makes it so (出现故障 · Tailscale 需要登录), which reads as the
-// legend of the icon's shape.
+// TrayToolTip is the menu bar icon's tooltip: the app's name and, while
+// something is wrong, what on a second line. The icon's shape already says
+// how bad it is; a long single line runs across the screen.
 func TrayToolTip(s Snapshot) string {
 	T := i18n.Cur()
-	tip := T.AppName + T.TrayTipSep + s.Level.Text()
 	if s.Level == LevelWarn || s.Level == LevelError {
 		for _, r := range s.Reasons {
-			if r.Level == s.Level {
-				return tip + T.TrayTipSep + r.Text
+			if r.Level != s.Level {
+				continue
 			}
+			if r.Fail > 0 && r.Warn > 0 {
+				return T.AppName + "\n" + i18n.F(T.HealthTally, r.Fail, r.Warn)
+			}
+			return T.AppName + "\n" + r.Text
 		}
+		return T.AppName + "\n" + s.Level.Text()
 	}
-	return tip
+	return T.AppName
 }

@@ -26,6 +26,8 @@ type HealthFixStrings struct {
 	// HealthSplit is the health checks' one number when both failures
 	// and warnings are in it: %d all, %d failed, %d warnings.
 	HealthSplit string
+	// HealthTally is HealthSplit without the total, for the tray's tooltip.
+	HealthTally string
 	// HealthFound is HealthSplit before takeover (what was found on this
 	// computer, not something that broke).
 	HealthFound string
@@ -53,6 +55,7 @@ var zhHealthFix = HealthFixStrings{
 	FixDetails:    "检查结果",
 	FixLoading:    "正在准备…",
 	HealthSplit:   "%d 项需要处理：%d 项失败、%d 项警告",
+	HealthTally:   "%d 项失败、%d 项警告",
 	HealthFound:   "发现 %d 个问题：%d 项失败、%d 项警告",
 	HealthLine:    "健康检查：%s",
 }
@@ -78,6 +81,7 @@ var enHealthFix = HealthFixStrings{
 	FixDetails:    "Check result",
 	FixLoading:    "Preparing…",
 	HealthSplit:   "%d need{s|} attention: %d failed, %d warning{s}",
+	HealthTally:   "%d failed, %d warning{s}",
 	HealthFound:   "%d issue{s} found: %d failed, %d warning{s}",
 	HealthLine:    "Health: %s",
 }

@@ -108,7 +108,8 @@ func (a *app) applyLang() {
 			a.tray.SetMenu(a.trayMenu())
 		}
 		if a.mon != nil {
-			a.tray.SetToolTip(i18n.T.AppName + " · " + a.mon.Snapshot().Level.Text())
+			a.trayTip = status.TrayToolTip(a.mon.Snapshot())
+			a.tray.SetToolTip(a.trayTip)
 		}
 	}
 	if mon := a.mon; mon != nil {
