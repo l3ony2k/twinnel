@@ -32,6 +32,16 @@ type palette struct {
 }
 
 func pal(t *ui.Theme) palette {
+	p := platformPalette(t)
+	p.group = or(look.card, p.group)
+	if look.status {
+		p.okText, p.warnText, p.badText = t.Success, t.Warning, t.Danger
+	}
+	return p
+}
+
+// platformPalette is pal before the look (skin.go).
+func platformPalette(t *ui.Theme) palette {
 	if t.Dark {
 		return palette{
 			group:      ui.RGBA(255, 255, 255, 0.045),
@@ -659,7 +669,7 @@ func meta(c *ui.Context, s string) ui.Element {
 // 托管): quieter than a filled badge.
 func tag(c *ui.Context, s string) ui.Element {
 	t := c.Theme()
-	return ui.Row(c).Padding(1, 6).Radius(plat.controlRadius-2).Border(1, t.Border).Shrink(0).Children(func() {
+	return ui.Row(c).Padding(1, 6).Radius(corner(plat.controlRadius-2)).Border(1, t.Border).Shrink(0).Children(func() {
 		ui.Text(c, s).FontSize(plat.smallSize).TextColor(t.TextMuted).SingleLine()
 	})
 }
@@ -779,9 +789,9 @@ func pushFaceOf(c *ui.Context, b, st ui.Element) ui.Element {
 	t := c.Theme()
 	pressed := st.Pressed()
 	if t.Dark {
-		face := ui.Hex("#4a4a4c")
+		face := raised(t, 0.18, ui.Hex("#4a4a4c"))
 		if pressed {
-			face = ui.Hex("#5a5a5c")
+			face = raised(t, 0.26, ui.Hex("#5a5a5c"))
 		}
 		b.Background(face).BorderWidth(0).
 			InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.10)).
@@ -872,12 +882,12 @@ func segmented(c *ui.Context, selected *int, labels ...string) ui.Element {
 // left the state barely visible in light.
 func pageSegmented(c *ui.Context, selected *int, labels ...string) ui.Element {
 	t := c.Theme()
-	track, face, hover := ui.RGBA(0, 0, 0, 0.06), ui.Hex("#ffffff"), ui.RGBA(0, 0, 0, 0.05)
+	track, face, hover := ui.RGBA(0, 0, 0, 0.06), raised(t, 0, ui.Hex("#ffffff")), ui.RGBA(0, 0, 0, 0.05)
 	if t.Dark {
-		track, face, hover = ui.RGBA(255, 255, 255, 0.06), ui.Hex("#636366"), ui.RGBA(255, 255, 255, 0.06)
+		track, face, hover = ui.RGBA(255, 255, 255, 0.06), raised(t, 0.28, ui.Hex("#636366")), ui.RGBA(255, 255, 255, 0.06)
 	}
 	const pad = 2
-	inner := max(plat.controlRadius-pad, 2)
+	inner := corner(max(plat.controlRadius-pad, 2))
 	parts := ui.SegmentedBase(c, selected, len(labels))
 	g := parts.Track.Padding(pad).Gap(pad).Radius(plat.controlRadius).Background(track).AlignItems(ui.Stretch)
 	g.Children(func() {
@@ -929,9 +939,9 @@ func disabledPrimaryFace(c *ui.Context, b ui.Element) ui.Element {
 		return b.Background(k.disabledFill).Border(1, k.disabledStroke).TextColor(k.disabledText).DimDisabled(false)
 	}
 	if t.Dark {
-		b.Background(ui.Hex("#4a4a4c").Alpha(0.5)).BorderWidth(0)
+		b.Background(raised(t, 0.18, ui.Hex("#4a4a4c")).Alpha(0.5)).BorderWidth(0)
 	} else {
-		b.Background(ui.Hex("#ffffff")).Border(1, ui.RGBA(0, 0, 0, 0.10))
+		b.Background(raised(t, 0, ui.Hex("#ffffff"))).Border(1, ui.RGBA(0, 0, 0, 0.10))
 	}
 	return b.TextColor(t.TextMuted).DimDisabled(false)
 }
@@ -1309,6 +1319,9 @@ func selectorBar(c *ui.Context, selected *int, labels ...string) ui.Element {
 // The knob grows to 14 on hover. Label it; Changed reports a flip.
 func toggleSwitch(c *ui.Context, on *bool) ui.Element {
 	if !plat.fluent {
+		if squareCorners || lightness(c.Theme().Accent) > 0.7 {
+			return plainSwitch(c, on)
+		}
 		return ui.Switch(c, on)
 	}
 	t := c.Theme()
@@ -1337,6 +1350,28 @@ func toggleSwitch(c *ui.Context, on *bool) ui.Element {
 		in := (r.H - d) / 2
 		x := r.X + in + pos*(r.W-2*in-d)
 		p.Fill(ui.Rect{X: x, Y: r.Y + in, W: d, H: d}, knob, d/2)
+	})
+	return sw
+}
+
+// plainSwitch is ui.Switch with square corners when they are off, and a
+// knob in the text on the accent while on: ui.Switch's is always white,
+// which a light accent (a gray theme's) hides.
+func plainSwitch(c *ui.Context, on *bool) ui.Element {
+	t := c.Theme()
+	sw := ui.SwitchBase(c, on).Size(t.Space(9), t.Space(5)).Radius(corner(t.Space(2.5))).Shrink(0)
+	pos := sw.Animate("knob", b2f(*on), 140*time.Millisecond)
+	accent := t.Accent
+	if !c.WindowActive() {
+		accent = accent.Mix(t.Background, 0.25)
+	}
+	off := t.Border.Mix(t.Text, 0.15)
+	sw.Background(off.Mix(accent, pos))
+	white := ui.RGB(255, 255, 255)
+	sw.Draw(func(p *ui.Painter, r ui.Rect) {
+		in := t.Space(0.5)
+		d := r.H - 2*in
+		p.Fill(ui.Rect{X: r.X + in + pos*(r.W-r.H), Y: r.Y + in, W: d, H: d}, white.Mix(t.AccentText, pos), corner(d/2))
 	})
 	return sw
 }

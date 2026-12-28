@@ -183,7 +183,7 @@ func navRow(c *ui.Context, it navItem, chosen, active, forceHover bool) bool {
 	switch plat.navSel {
 	case navNeutral:
 		// Finder: icon at 9 pt, label at 36 pt from the fill's edge.
-		row.PaddingX(navRowPadX()).Radius(navSelRadius)
+		row.PaddingX(navRowPadX()).Radius(corner(navSelRadius))
 		if chosen {
 			row.Background(navNeutralFill(t, active))
 		}
@@ -331,7 +331,7 @@ func countBadge(c *ui.Context, n int, tone navTone, onAccent bool) ui.Element {
 	default: // toneAlert
 		bg, fg = t.Danger.Alpha(0.2), p.badText
 	}
-	return ui.Row(c).Height(navBadgeH).MinWidth(navBadgeH).PaddingX(6).Radius(navBadgeH / 2).
+	return ui.Row(c).Height(navBadgeH).MinWidth(navBadgeH).PaddingX(6).Radius(corner(navBadgeH / 2)).
 		Background(bg).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 		num(ui.Text(c, fmt.Sprint(n)).FontSize(plat.smallSize).FontWeight(600).TextColor(fg).SingleLine())
 	})

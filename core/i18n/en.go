@@ -668,6 +668,10 @@ var enWindow = WindowStrings{
 	LanguageLabel:  "App language",
 	LanguageSystem: "System",
 
+	ThemeLabel:   "Theme",
+	ThemeGray:    "Twinnel Gray",
+	RoundCorners: "Rounded corners",
+
 	LabelSep: ": ",
 	CountF:   "%s (%d)",
 	AskF:     "%s?",

@@ -148,7 +148,7 @@ func (a *app) importSheet(c *ui.Context, s status.Snapshot) {
 		return
 	}
 	open := true
-	ui.Modal(c.Key("import-sheet"), &open, func() {
+	modal(c.Key("import-sheet"), &open, func() {
 		a.importBody(c, s, v)
 	})
 	if !open { // Esc or a click outside

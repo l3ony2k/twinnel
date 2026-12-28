@@ -432,7 +432,7 @@ func effectChip(c *ui.Context, text, tip string, warn, rewrite bool) ui.Element 
 	case rewrite:
 		col, border = t.Accent, t.Accent.Alpha(0.5)
 	}
-	e := ui.Row(c).Gap(4).AlignItems(ui.Center).Padding(1, 6).Radius(plat.controlRadius-2).Border(1, border).Shrink(1).Children(func() {
+	e := ui.Row(c).Gap(4).AlignItems(ui.Center).Padding(1, 6).Radius(corner(plat.controlRadius-2)).Border(1, border).Shrink(1).Children(func() {
 		if warn {
 			ui.Icon(c, iconWarning).FontSize(plat.smallSize).TextColor(col)
 		}

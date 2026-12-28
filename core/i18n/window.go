@@ -23,6 +23,9 @@ type WindowStrings struct {
 	// system (the languages are named in themselves, Lang.Name).
 	Language, LanguageLabel, LanguageSystem string
 
+	// 设置 → 主题 (its first choice is LanguageSystem) and 圆角 (Linux).
+	ThemeLabel, ThemeGray, RoundCorners string
+
 	// LabelSep joins a label and what it labels in running text
 	// ("失败：tailnet 路由").
 	LabelSep string
@@ -46,6 +49,10 @@ var zhWindow = WindowStrings{
 	Language:       "语言",
 	LanguageLabel:  "界面语言",
 	LanguageSystem: "跟随系统",
+
+	ThemeLabel:   "主题",
+	ThemeGray:    "Twinnel 灰阶",
+	RoundCorners: "圆角",
 
 	LabelSep: "：",
 	CountF:   "%s（%d）",

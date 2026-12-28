@@ -323,7 +323,9 @@ func (a *app) pageBody(c *ui.Context, s status.Snapshot) {
 func (a *app) sidebar(c *ui.Context, s status.Snapshot) {
 	t := c.Theme()
 	side := ui.Column(c).Width(a.sideInnerW()).Shrink(0).DragWindow()
-	if !c.Vibrancy() { // an opaque stand-in for the material
+	if look.custom {
+		side.Background(look.sidebar)
+	} else if !c.Vibrancy() { // an opaque stand-in for the material
 		side.Background(ui.Hex("#ebebeb"))
 		if t.Dark {
 			side.Background(ui.Hex("#2a2a2c"))
@@ -563,7 +565,7 @@ func (a *app) trafficChart(c *ui.Context, s status.Snapshot, height float32) {
 		figure := func(label string, col ui.Color, rate int64) {
 			ui.Column(c).Gap(2).Children(func() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(10, 2).Radius(1).Background(col)
+					ui.Box(c).Size(10, 2).Radius(corner(1)).Background(col)
 					small(c, label)
 				})
 				num(ui.Text(c, status.Rate(rate)).FontSize(plat.figureSize).FontWeight(500))
@@ -666,7 +668,7 @@ func (a *app) trafficChart(c *ui.Context, s status.Snapshot, height float32) {
 				h := hist[i]
 				readout := func(col ui.Color, label string, rate int64) {
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.Box(c).Size(8, 2).Radius(1).Background(col)
+						ui.Box(c).Size(8, 2).Radius(corner(1)).Background(col)
 						small(c, label).NoWrap()
 						num(ui.Text(c, status.Rate(rate)).FontSize(plat.calloutSize).NoWrap())
 					})
@@ -1300,6 +1302,7 @@ func (a *app) generalCard(c *ui.Context) {
 			}
 		})
 		a.languageRow(c)
+		a.themeRow(c)
 		if f := &a.settings; f.msg != "" && f.failed && !f.mihomoErr {
 			errorNote(c, f.msg)
 		}

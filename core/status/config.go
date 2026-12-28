@@ -33,6 +33,10 @@ type Config struct {
 	// Language is the UI language (a core/i18n tag such as "en"); ""
 	// follows the system's preferred languages.
 	Language string `json:"language,omitempty"`
+	// Theme is the app's colors: "" follows the system, ThemeGray is
+	// Twinnel's own. SquareCorners turns rounded corners off (Linux).
+	Theme         string `json:"theme,omitempty"`
+	SquareCorners bool   `json:"squareCorners,omitempty"`
 	// ExitNodeAccepted is the Tailscale exit node the user chose to use
 	// while mihomo's TUN is on: its conflict shows as accepted, not as a
 	// failure. Cleared when the exit node changes or turns off.
@@ -65,6 +69,9 @@ const (
 	// EnvReadOnly=1 keeps every write off (development and test runs).
 	EnvReadOnly = "TWINNEL_READ_ONLY"
 )
+
+// ThemeGray is Config.Theme for Twinnel Gray.
+const ThemeGray = "gray"
 
 // TraySpeedOneLine is Config.TraySpeedLayout for one line ("↓ 512K ↑ 3M");
 // the default ("", or the older "two") is two stacked lines.

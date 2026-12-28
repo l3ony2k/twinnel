@@ -476,7 +476,7 @@ func progressBar(c *ui.Context, frac float64) ui.Element {
 	ui.Row(c).Height(3).Grow(1).AlignItems(ui.Stretch).Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Fill(ui.Rect{X: r.X, Y: r.Y + 1, W: r.W, H: 1}, fluentTok(t).strongStroke, 0.5)
 	}).Children(func() {
-		b = ui.Progress(c, frac).Grow(1).Height(3).Radius(1.5).Background(ui.Transparent)
+		b = ui.Progress(c, frac).Grow(1).Height(3).Radius(corner(1.5)).Background(ui.Transparent)
 	})
 	return b
 }
