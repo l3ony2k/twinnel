@@ -111,7 +111,7 @@ const adoptSteps = `What adopt does (the helper runs every step; nothing is done
   2. copies it to the plan dir (live-backup.yaml) as the exact backup
   3. imports the base as subscription "adopted"%s and the layers %s;
      settings point at the live binary, config and controller; services %s
-     and %s are marked adopted (their plists are never replaced);
+     and %s are marked adopted (their service files are never replaced);
      Tailscale coexist on, leak guard off (choose groups later)
   4. runs the health checks magicdns, tailnet-resolver-binding,
      tailscale-direct-rules, tailnet-route, system-dns

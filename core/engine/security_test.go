@@ -5,7 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -247,6 +249,46 @@ func TestAdoptDirOwner(t *testing.T) {
 		Service: &takeover.ServiceDef{Kind: "launchd-agent", Path: filepath.Join(home, "agent.plist")}}
 	if _, err := adoptDirOwner(homeProbe{home: home}, m); err == nil {
 		t.Fatal("root-owned dir from a LaunchAgent accepted")
+	}
+}
+
+// The usual Linux package: a root-owned unit runs mihomo as its own
+// account, which owns /etc/mihomo.
+func TestAdoptDirOwnerServiceAccount(t *testing.T) {
+	asRoot(t)
+	conf := t.TempDir()
+	me := os.Getuid()
+	oldLookup := lookupUser
+	t.Cleanup(func() { lookupUser = oldLookup })
+	lookupUser = func(name string) (*user.User, error) {
+		if name != "mihomo" {
+			return nil, user.UnknownUserError(name)
+		}
+		return &user.User{Uid: strconv.Itoa(me)}, nil
+	}
+	unit := "/etc/hosts" // any root-owned regular file
+	if fi, err := os.Lstat(unit); err != nil || !fi.Mode().IsRegular() {
+		t.Skip("no root-owned file to stand in for the unit")
+	}
+	m := &takeover.MihomoSetup{Dir: conf, Config: filepath.Join(conf, "config.yaml"),
+		Service: &takeover.ServiceDef{Kind: takeover.KindSystemd, Path: unit, User: "mihomo"}}
+	probe := homeProbe{home: "/"} // the person at the machine is someone else
+	uid, err := adoptDirOwner(probe, m)
+	if err != nil || uid == nil || *uid != me {
+		t.Fatalf("service account's dir: %v %v", uid, err)
+	}
+	for name, change := range map[string]func(*takeover.ServiceDef){
+		"another account": func(s *takeover.ServiceDef) { s.User = "nobody-here" },
+		"no account":      func(s *takeover.ServiceDef) { s.User = "" },
+		"user's unit":     func(s *takeover.ServiceDef) { s.Path = filepath.Join(conf, "mihomo.service") },
+		"user service":    func(s *takeover.ServiceDef) { s.Kind = "systemd-user" },
+	} {
+		s := *m.Service
+		change(&s)
+		os.WriteFile(filepath.Join(conf, "mihomo.service"), nil, 0o644)
+		if _, err := adoptDirOwner(probe, &takeover.MihomoSetup{Dir: m.Dir, Config: m.Config, Service: &s}); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }
 

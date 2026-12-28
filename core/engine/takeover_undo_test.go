@@ -104,6 +104,24 @@ func TestTakeoverUndo(t *testing.T) {
 	if _, err := h.e.TakeoverUndo(ctx, rpc.TakeoverUndoParams{}); err == nil {
 		t.Fatal("second undo accepted")
 	}
+
+	// The config is the user's own again: nothing says Twinnel applied it,
+	// also after a helper restart, and it can be taken over again.
+	h.e.forgetApply()
+	if s, err := h.e.Status(ctx); err != nil || s.LastApply != nil {
+		t.Fatalf("status after undo: %+v %v", s.LastApply, err)
+	}
+	p = h.plan()
+	if r, err := h.e.Adopt(ctx, rpc.AdoptParams{PlanID: p.PlanID, ConfirmHash: p.ConfirmHash}); err != nil || !r.OK {
+		t.Fatalf("adopt again %+v %v", r, err)
+	}
+	st, _ = h.e.Store.Settings()
+	if n := len(st.Layers); n < 2 || st.Layers[n-1].ID != "mine" || st.Layers[n-1].Enabled {
+		t.Fatalf("the user's own override after the second adopt: %+v", st.Layers)
+	}
+	if s, err := h.e.Status(ctx); err != nil || s.LastApply == nil {
+		t.Fatalf("status after the second adopt: %v", err)
+	}
 }
 
 func TestHelperInventory(t *testing.T) {

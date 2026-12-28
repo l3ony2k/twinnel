@@ -396,3 +396,41 @@ func TestManagedSetMagicDNSOff(t *testing.T) {
 		}
 	}
 }
+
+// Only config.yaml is there (or nothing next to it explains it): its own
+// nodes, groups and rules are the base, its settings a layer.
+func TestBuildPlanSelfBase(t *testing.T) {
+	live := liveHeader + subBody[:strings.Index(subBody, "rules:")] + liveRules
+	dir := setup(t, live)
+	path := filepath.Join(dir, "conf", "config.yaml")
+	for _, d := range searchDirs(filepath.Dir(path)) {
+		files, _ := filepath.Glob(filepath.Join(d, "*.yaml*"))
+		for _, f := range files {
+			if f != path {
+				os.Remove(f)
+			}
+		}
+	}
+	for _, base := range []string{"", path} {
+		p, err := BuildPlan(context.Background(), fakeProbe{dir}, Options{NoValidate: true, BasePath: base})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !p.Base.Self || p.Base.Path != path || !p.Base.Explains || !p.Equivalent {
+			t.Fatalf("base %+v equivalent %v\n%s", p.Base, p.Equivalent, p.Text())
+		}
+		b, err := p.Base.BaseData()
+		if err != nil || strings.Contains(string(b), "external-controller") || !strings.Contains(string(b), "proxies:") {
+			t.Fatalf("base data: %v\n%s", err, b)
+		}
+	}
+	// A stale copy that no longer explains the config does not win.
+	stale := strings.Replace(subBody, "192.0.2.1", "192.0.2.99", 1)
+	if err := os.WriteFile(filepath.Join(dir, "conf", "config.yaml.bak"), []byte(stale), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := BuildPlan(context.Background(), fakeProbe{dir}, Options{NoValidate: true})
+	if err != nil || !p.Base.Self || !p.Equivalent || len(p.Candidates) != 2 {
+		t.Fatalf("%v base %+v", err, p.Base)
+	}
+}

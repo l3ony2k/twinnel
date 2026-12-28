@@ -5,7 +5,10 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
 	"os/user"
+	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/l3ony2k/twinnel/core/engine"
@@ -61,6 +64,7 @@ func setupPlatform(e *engine.Engine, o *options) func(ctx context.Context) {
 		name := o.tailnetIface
 		e.TailnetInterface = func(context.Context) (string, error) { return name, nil }
 	}
+	setupTakeover(e, o)
 	if !o.noHealth {
 		e.SetHealth(&health.Scheduler{
 			Runner:   &health.Runner{Registry: health.DefaultRegistry(), Timeout: 15 * time.Second},
@@ -74,6 +78,47 @@ func setupPlatform(e *engine.Engine, o *options) func(ctx context.Context) {
 		})
 	}
 	return func(context.Context) {}
+}
+
+// setupTakeover attaches the read-only takeover probe. harden.* would
+// replace the distribution's unit, which already runs mihomo as its own
+// account: not offered here.
+func setupTakeover(e *engine.Engine, o *options) {
+	e.NoHarden = true
+	home := o.takeoverHome
+	if home == "" {
+		home = sessionHome("/run/user")
+	}
+	p := linux.NewProbeFor(home)
+	p.Run = linux.SafeRunner(10 * time.Second)
+	if o.takeoverServices != "" {
+		p.UnitDirs = []string{o.takeoverServices}
+	}
+	if st, err := e.Store.Settings(); err == nil {
+		p.TailscaleBin = st.Tailscale.Binary
+	}
+	if o.tailnetStatus != "" && e.Tailnet != nil {
+		p.TailnetStatus = e.Tailnet.Status
+	}
+	p.TailnetIface = e.TailnetInterface
+	e.TakeoverProbe = p
+}
+
+// sessionHome is the home of the person logged in (the first regular user
+// with a runtime dir under runUser, /run/user), else the helper's own.
+func sessionHome(runUser string) string {
+	entries, _ := os.ReadDir(runUser)
+	for _, d := range entries {
+		// 1000 and up are people on every mainstream distribution; a
+		// login screen's account is below.
+		if uid, err := strconv.Atoi(d.Name()); err == nil && uid >= 1000 {
+			if u, err := user.LookupId(d.Name()); err == nil && filepath.IsAbs(u.HomeDir) {
+				return u.HomeDir
+			}
+		}
+	}
+	home, _ := os.UserHomeDir()
+	return home
 }
 
 // linuxSettings rewrites the macOS default service labels to the Linux

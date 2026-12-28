@@ -92,6 +92,9 @@ type Engine struct {
 	VerifyTimeout time.Duration
 	Now           func() time.Time
 
+	// NoHarden: this platform's service manager cannot swap the adopted
+	// service for a managed one (harden.*).
+	NoHarden bool
 	// TakeoverProbe reads the platform for takeover.plan/adopt (nil: not
 	// supported). TakeoverDiscover overrides what discovery finds
 	// (development: a copied config).
@@ -405,13 +408,18 @@ func (e *Engine) Run(ctx context.Context) {
 // lastApplyFromHistory is the newest config the helper applied, read
 // from history: what status.get reports as the last apply after a helper
 // restart (an upgrade), until this run applies something. Backups and
-// entries from before Twinnel are not applies; nil when there is none.
+// entries from before Twinnel are not applies; nil when there is none, or
+// when a takeover was undone (or failed) since: the config is the user's
+// own again, and can be taken over again.
 func (e *Engine) lastApplyFromHistory() *rpc.ApplyResult {
 	hist, err := e.Store.History()
 	if err != nil {
 		return nil
 	}
 	for _, h := range hist { // newest first
+		if h.ReasonCode == store.ReasonTakeoverUndo || h.ReasonCode == store.ReasonAdoptFailed {
+			return nil
+		}
 		if h.BeforeTwinnel || h.Kind != store.HistoryApplied && h.Kind != store.HistoryRollback {
 			continue
 		}
@@ -421,6 +429,14 @@ func (e *Engine) lastApplyFromHistory() *rpc.ApplyResult {
 		return la
 	}
 	return nil
+}
+
+// forgetApply drops this run's last apply: the config it reports is not in
+// place any more.
+func (e *Engine) forgetApply() {
+	e.mu.Lock()
+	e.lastApply = nil
+	e.mu.Unlock()
 }
 
 // Status assembles status.get.

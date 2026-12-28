@@ -36,15 +36,21 @@ type Candidate struct {
 	SettingsDiffer int `json:"settings_differ"`
 	// Explains: all proxies, groups, rules, providers and sub-rules carried
 	// over unchanged.
-	Explains bool   `json:"explains"`
-	Chosen   bool   `json:"chosen,omitempty"`
-	Explicit bool   `json:"explicit,omitempty"`
-	Error    string `json:"error,omitempty"`
+	Explains bool `json:"explains"`
+	Chosen   bool `json:"chosen,omitempty"`
+	Explicit bool `json:"explicit,omitempty"`
+	// Self: Path is the live config itself, and the base is its nodes,
+	// groups and rules (SelfBase).
+	Self  bool   `json:"self,omitempty"`
+	Error string `json:"error,omitempty"`
 }
 
 func (c Candidate) String() string {
 	if c.Error != "" {
 		return fmt.Sprintf("%s: %s", c.Path, c.Error)
+	}
+	if c.Self {
+		return fmt.Sprintf("%s: the live config's own %d proxies, %d groups and %d rules", c.Path, c.ProxiesTotal, c.GroupsTotal, c.Rules)
 	}
 	return fmt.Sprintf("%s: proxies %d/%d, groups %d/%d, rules tail %d/%d (+%d head), %d settings differ",
 		c.Path, c.ProxiesSame, c.ProxiesTotal, c.GroupsSame, c.GroupsTotal,
@@ -155,6 +161,56 @@ func ScoreCandidate(live *doc, path string) Candidate {
 	}
 	scoreDoc(live, d, &c)
 	return c
+}
+
+// SelfBase is the base of a setup whose subscription file is gone (or was
+// never kept, or has been edited past recognition): the data sections of
+// the live config, its nodes, groups, providers and rules. The settings
+// are left out, so they become the base settings layer and survive a later
+// change of subscription.
+func SelfBase(live []byte) ([]byte, error) {
+	root, err := config.Parse(live)
+	if err != nil {
+		return nil, err
+	}
+	out := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if dataKey[root.Content[i].Value] {
+			out.Content = append(out.Content, root.Content[i], root.Content[i+1])
+		}
+	}
+	if len(out.Content) == 0 {
+		return nil, fmt.Errorf("the config has no proxies, groups or rules")
+	}
+	return config.Encode(out)
+}
+
+// BaseData reads the chosen base: the file, or for a Self candidate the
+// SelfBase of it.
+func (c Candidate) BaseData() ([]byte, error) {
+	b, err := config.ReadConfined(c.Path)
+	if err != nil || !c.Self {
+		return b, err
+	}
+	return SelfBase(b)
+}
+
+// selfCandidate offers the live config as its own base.
+func selfCandidate(live *doc, path string, data []byte) (Candidate, error) {
+	c := Candidate{Path: path, Self: true, Size: int64(len(data))}
+	b, err := SelfBase(data)
+	if err != nil {
+		return c, err
+	}
+	d, err := decodeDoc(b)
+	if err != nil {
+		return c, err
+	}
+	if fi, err := os.Stat(path); err == nil {
+		c.ModTime = fi.ModTime()
+	}
+	scoreDoc(live, d, &c)
+	return c, nil
 }
 
 func scoreDoc(live, d *doc, c *Candidate) {

@@ -11,7 +11,7 @@ It is a manager for the cores you already trust. It is **not** another Clash cli
 - **Neither core takes the system VPN slot.** mihomo uses its own TUN, the open-source `tailscaled` uses its own tun device, and Twinnel generates the settings that make them coexist (route exclusions, DIRECT rules for Tailscale, MagicDNS routing) and verifies them with health checks.
 - Your subscription stays read-only. Local changes (ports, DNS, your own rules, the Tailscale coexistence settings) are override layers composed on top of it, so a subscription update never loses them.
 
-> **Status: early development.** macOS (arm64) is the first platform. On Linux the CLI, the health checks, the takeover planner and the helper (with systemd units) are wired up but have only been tested with fixtures, not on a real Linux host yet. Windows builds but has no platform layer. Interfaces and file formats may change.
+> **Status: early development.** macOS (arm64) is the first platform. Linux (systemd) runs the app, the helper and the takeover of an existing mihomo service; it is tested on Arch with Hyprland and KDE. Windows builds but has no platform layer. Interfaces and file formats may change.
 
 ## Screenshots
 
@@ -38,7 +38,7 @@ All screenshots use synthetic data (`scripts/readme-shots.sh`).
 | Area | State |
 |---|---|
 | `twinnel doctor`: 12 coexistence health checks, text / Markdown / JSON | macOS, Linux |
-| `twinnel takeover plan`: read a hand-made mihomo + Tailscale setup and derive override layers that reproduce it, proven with `mihomo -t` and a semantic diff | macOS, Linux (read-only) |
+| `twinnel takeover plan`: read a hand-made mihomo + Tailscale setup and derive override layers that reproduce it, proven with `mihomo -t` and a semantic diff | macOS, Linux |
 | Adopt through the helper (`twinnel takeover plan --via-helper`, `twinnel helper adopt`): exact backup, import, apply, health before/after, automatic restore; `twinnel helper secure-controller`; `twinnel helper harden`: move the adopted mihomo to the managed kernel and a root-owned config dir in one restart. Procedure: [docs/runbook-adopt-macos.md](docs/runbook-adopt-macos.md) | macOS. Rehearsed on a copy of a real setup with a non-root helper (dry run for launchctl); not yet run as root on the real one |
 | `twinnel compose`: subscription + override layers → config, validated with `mihomo -t` | all |
 | Root helper (`twinnel-helper`): compose → validate → back up → write → hot reload → verify, with automatic rollback; subscriptions, layers, history, mihomo kernel download / switch / rollback; geo databases and the external dashboard, verified against published digests | macOS, Linux |

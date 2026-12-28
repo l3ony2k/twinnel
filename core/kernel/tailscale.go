@@ -35,6 +35,9 @@ func TailscaleCandidatesFor(goos string, getenv func(string) string) []string {
 		}
 		return []string{strings.TrimRight(pf, `\`) + `\Tailscale\tailscale.exe`}
 	}
+	if goos == "linux" {
+		return []string{"/usr/bin/tailscale", "/usr/local/bin/tailscale", "/usr/sbin/tailscale"}
+	}
 	return []string{
 		"/opt/homebrew/bin/tailscale",
 		"/usr/local/bin/tailscale",

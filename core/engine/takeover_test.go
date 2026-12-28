@@ -394,6 +394,9 @@ func TestAdoptRollsBackWhenHealthWorse(t *testing.T) {
 		t.Fatalf("history %+v", hist)
 	}
 	list, _ := h.e.TakeoverPlans()
+	if s, err := h.e.Status(context.Background()); err != nil || s.LastApply != nil {
+		t.Fatalf("status after the rollback: %+v %v", s.LastApply, err)
+	}
 	if list[0].State != rpc.PlanRolledBack {
 		t.Fatalf("state %s", list[0].State)
 	}

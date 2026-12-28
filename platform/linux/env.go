@@ -25,6 +25,7 @@ import (
 	"github.com/l3ony2k/twinnel/core/config"
 	"github.com/l3ony2k/twinnel/core/health"
 	"github.com/l3ony2k/twinnel/core/health/dnswire"
+	"github.com/l3ony2k/twinnel/core/kernel"
 	"github.com/l3ony2k/twinnel/platform/common"
 	"github.com/l3ony2k/twinnel/platform/egress"
 )
@@ -48,10 +49,19 @@ func (e *ExitError) Error() string {
 
 // ExecRunner runs commands for real with a per-command timeout.
 func ExecRunner(timeout time.Duration) CommandRunner {
+	return runner(timeout, func(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
+		return exec.CommandContext(ctx, name, args...), nil
+	})
+}
+
+func runner(timeout time.Duration, command func(context.Context, string, ...string) (*exec.Cmd, error)) CommandRunner {
 	return func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, name, args...)
+		cmd, err := command(ctx, name, args...)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", filepath.Base(name), err)
+		}
 		var stderr strings.Builder
 		cmd.Stderr = &stderr
 		out, err := cmd.Output()
@@ -64,6 +74,12 @@ func ExecRunner(timeout time.Duration) CommandRunner {
 		}
 		return out, nil
 	}
+}
+
+// SafeRunner is ExecRunner, except that a binary a non-root user controls is
+// never run as root (kernel.Command): the helper's runner.
+func SafeRunner(timeout time.Duration) CommandRunner {
+	return runner(timeout, kernel.Command)
 }
 
 // Options configure an Env. Zero values are discovered.
