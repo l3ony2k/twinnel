@@ -30,6 +30,7 @@ type Strings struct {
 	ReasonTSStopped      string
 	ReasonTSExitNode     string // %s: exit node name
 	ReasonTSKeyExpiry    string // %s: duration
+	OvKeyExpires         string // the same, on the Tailscale card; %s: duration
 	ReasonTSHealth       string // %s: message
 	ReasonTSSystemVPN    string
 	ReasonHealthWarn     string // %d: count
@@ -309,6 +310,7 @@ var zh = Strings{
 	ReasonTSStopped:      "Tailscale 已断开",
 	ReasonTSExitNode:     "Tailscale 正在使用出口节点「%s」，可能和代理冲突",
 	ReasonTSKeyExpiry:    "Tailscale 密钥%s过期",
+	OvKeyExpires:         "密钥 %s过期",
 	ReasonTSHealth:       "Tailscale：%s",
 	ReasonTSSystemVPN:    "Tailscale 使用系统 VPN 通道，建议改用 tailscaled",
 	ReasonHealthWarn:     "健康检查：%d 项警告",

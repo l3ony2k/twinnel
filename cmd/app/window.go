@@ -1052,9 +1052,15 @@ func (a *app) tailscalePage(c *ui.Context, s status.Snapshot) {
 					kv(c, T.OvTailnet, st.Tailnet)
 				}
 				kv(c, T.OvThisDevice, st.Self.Name)
-				if st.KeyExpiry != nil && st.KeyExpiresWithin(s.Time, status.KeyExpiryWarning) {
+				if st.KeyExpiry != nil {
+					date, left := st.KeyExpiry.Local().Format("2006-01-02"), status.Until(s.Time, *st.KeyExpiry)
 					kvWith(c, T.KeyExpiry, func() {
-						num(ui.Text(c, status.Until(s.Time, *st.KeyExpiry))).TextColor(pal(t).warnText).SingleLine().Shrink(1)
+						if !st.KeyExpiresWithin(s.Time, status.KeyExpiryWarning) {
+							num(ui.Text(c, date+" ("+left+")")).SingleLine().Shrink(1)
+							return
+						}
+						// The time left is what matters now; the button takes the date's room.
+						num(ui.Text(c, left)).TextColor(pal(t).warnText).SingleLine().Shrink(1).Tooltip(date)
 						a.tsReauthButton(c, s)
 					})
 				}

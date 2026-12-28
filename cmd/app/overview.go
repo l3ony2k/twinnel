@@ -687,9 +687,10 @@ const tailscaleAdminURL = "https://login.tailscale.com/admin/machines"
 
 // tsCardRows are the Tailscale card's rows by slot (ovGrid): the
 // shared ones, then 出口节点, MagicDNS and 本机 across from mihomo's 出口,
-// DNS and 代理端口, then IP and Tailnet across from 模式 and TUN, and
-// 密钥到期 when the key expires (how it was installed is on the devices
-// page). Down or logged out, the card is one body instead.
+// DNS and 代理端口, then IP and Tailnet across from 模式 and TUN: as
+// many rows as mihomo's. A key about to expire is said on 状态, in the
+// state's place: a half-width card has no room for both and the button (its date, and how Tailscale was installed, are on the
+// devices page). Down or logged out, the card is one body instead.
 func (a *app) tsCardRows(c *ui.Context, s status.Snapshot) ovRows {
 	t := c.Theme()
 	T := i18n.T
@@ -704,6 +705,14 @@ func (a *app) tsCardRows(c *ui.Context, s status.Snapshot) ovRows {
 	}
 	rows[slotState] = func() {
 		ovKV(c, T.State, func() {
+			if st.KeyExpiresWithin(s.Time, status.KeyExpiryWarning) {
+				left := status.Until(s.Time, *st.KeyExpiry)
+				num(ui.Text(c, i18n.F(T.OvKeyExpires, left))).TextColor(pal(t).warnText).SingleLine().Shrink(1).
+					Tooltip(st.KeyExpiry.Local().Format("2006-01-02"))
+				ui.Spacer(c)
+				a.tsReauthButton(c, s)
+				return
+			}
 			ui.Text(c, T.TSState(st.BackendState)).SingleLine().Shrink(0)
 			if st.Version != "" {
 				monoText(c, shortTSVersion(st.Version)).TextColor(t.TextMuted).SingleLine().Shrink(1)
@@ -741,19 +750,6 @@ func (a *app) tsCardRows(c *ui.Context, s status.Snapshot) ovRows {
 	if st.Tailnet != "" {
 		rows[slotOwn(own)] = func() {
 			ovKV(c, T.OvTailnet, func() { monoText(c, st.Tailnet).SingleLine().Shrink(1).Selectable() })
-		}
-		own++
-	}
-	if st.KeyExpiry != nil {
-		exp := st.KeyExpiry.Local().Format("2006-01-02") + " (" + status.Until(s.Time, *st.KeyExpiry) + ")"
-		rows[slotOwn(own)] = func() {
-			kvWith(c, T.KeyExpiry, func() {
-				e := num(ui.Text(c, exp)).SingleLine().Shrink(1)
-				if st.KeyExpiresWithin(s.Time, status.KeyExpiryWarning) {
-					e.TextColor(pal(t).warnText)
-					a.tsReauthButton(c, s)
-				}
-			})
 		}
 	}
 	return rows

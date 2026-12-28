@@ -24,6 +24,7 @@ var en = Strings{
 	ReasonTSStopped:      "Tailscale is disconnected",
 	ReasonTSExitNode:     "Tailscale uses exit node “%s”, which may conflict with the proxy",
 	ReasonTSKeyExpiry:    "Tailscale key expires %s",
+	OvKeyExpires:         "Key expires %s",
 	ReasonTSHealth:       "Tailscale: %s",
 	ReasonTSSystemVPN:    "Tailscale uses the system VPN slot; tailscaled is recommended",
 	ReasonHealthWarn:     "Health: %d warning{s}",
