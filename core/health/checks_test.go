@@ -340,8 +340,22 @@ func TestMagicDNS(t *testing.T) {
 	want(t, MagicDNS{}, e, StatusFail, "nas")
 
 	e = healthyEnv()
+	// Tailscale's DNS off, the names arrive through mihomo: fine.
 	e.res = e.res[:1]
+	want(t, MagicDNS{}, e, StatusOK, "")
+	e.system["nas"] = DNSAnswer{Rcode: "NXDOMAIN"}
 	want(t, MagicDNS{}, e, StatusFail, "resolver")
+
+	// The network's search domain is the cause, with or without it.
+	e = healthyEnv()
+	e.res = e.res[:1]
+	fake := DNSAnswer{Rcode: "NOERROR", Addrs: []netip.Addr{a("198.18.0.9")}}
+	e.res[0].SearchDomains = []string{"corp.example"}
+	e.system["nas"], e.mihomo["nas.corp.example"] = fake, fake
+	r = want(t, MagicDNS{}, e, StatusFail, "nas")
+	if r.Fix.AutoFix != FixCoexist || strings.Contains(r.Summary, "resolver") {
+		t.Fatalf("%+v", r)
+	}
 
 	e = healthyEnv()
 	e.ts.MagicDNS = false

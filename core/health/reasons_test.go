@@ -101,6 +101,7 @@ var reasonCases = map[string]reasonCase{
 	ReasonMagicNoResolver: {MagicDNS{}, func() Env {
 		e := healthyEnv()
 		e.res = e.res[:1]
+		e.system["nas"] = DNSAnswer{Rcode: "NXDOMAIN"}
 		return e
 	}},
 	ReasonMagicSystem: {MagicDNS{}, func() Env {

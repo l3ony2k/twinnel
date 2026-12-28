@@ -435,7 +435,11 @@ func (MagicDNS) Run(ctx context.Context, env Env) Result {
 			}
 		}
 		res.Evidence = append(res.Evidence, fmt.Sprintf(L.evResolverCfg, ts.MagicDNSSuffix, yesNo(L, suffixOK), reverse))
-		if !suffixOK {
+		// Without that resolver the names can still arrive through mihomo
+		// (Tailscale's DNS off, the system DNS at mihomo or hijacked by its
+		// TUN): it only matters when a name fails for another reason than
+		// the search domain.
+		if !suffixOK && len(sysFail) > 0 && !(searchFake && len(shortFake) == len(sysFail)) {
 			sysFail = append(sysFail, ts.MagicDNSSuffix+" resolver")
 			noResolver = true
 		}
@@ -457,12 +461,10 @@ func (MagicDNS) Run(ctx context.Context, env Env) Result {
 			res.because(ReasonMagicNoResolver)
 			res.Fix.AutoFix = ""
 		}
-		if len(sysFail) > 1 || !noResolver {
-			if searchFake && len(shortFake) == len(sysFail) {
-				res.because(ReasonMagicSearch)
-			} else {
-				res.because(ReasonMagicSystem)
-			}
+		if searchFake && len(shortFake) == len(sysFail) {
+			res.because(ReasonMagicSearch)
+		} else {
+			res.because(ReasonMagicSystem)
 		}
 	case len(mihomoFake) > 0 || len(mihomoNoAnswer) > 0:
 		res.Status = StatusWarn
