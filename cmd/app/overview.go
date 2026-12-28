@@ -123,6 +123,15 @@ func ovKV(c *ui.Context, label string, body func()) {
 	})
 }
 
+// ovMissing is a card row whose value can't be read: its label stays, so
+// the grid never shows a hole, and why (or a dash) stands for the value.
+func ovMissing(c *ui.Context, label, why string) {
+	if why == "" {
+		why = "—"
+	}
+	ovKV(c, label, func() { ui.Text(c, why).TextColor(c.Theme().TextMuted).SingleLine().Shrink(1) })
+}
+
 // ovPair puts two cards side by side, equal widths and heights, or one
 // above the other when the page is too narrow for both.
 func ovPair(c *ui.Context, side bool, left, right func() ui.Element) {
@@ -476,10 +485,12 @@ func cpuText(p *status.Process) string {
 // processSlots are a daemon's shared rows in its card: memory and CPU,
 // then how long it has run; none without a process.
 func processSlots(c *ui.Context, rows ovRows, p *status.Process, now time.Time) {
+	T := i18n.T
 	if p == nil {
+		rows[slotProcess] = func() { ovMissing(c, T.OvProcess, "") }
+		rows[slotUptime] = func() { ovMissing(c, T.OvUptime, "") }
 		return
 	}
-	T := i18n.T
 	rows[slotProcess] = func() {
 		ovKV(c, T.OvProcess, func() {
 			num(ui.Text(c, status.Bytes(p.RSS)+" · "+cpuText(p))).SingleLine().Shrink(1)
@@ -572,6 +583,7 @@ func (a *app) mihomoRows(c *ui.Context, s status.Snapshot) ovRows {
 		})
 	}
 	processSlots(c, rows, m.Process, s.Time)
+	rows[slotExit] = func() { ovMissing(c, T.Exit, "") }
 	if p := m.Primary; p != nil {
 		// Where traffic leaves: the node and its delay; the route to it
 		// on hover.
@@ -584,9 +596,19 @@ func (a *app) mihomoRows(c *ui.Context, s status.Snapshot) ovRows {
 			})
 		}
 	}
-	if d := dnsModeText(m.DNSMode); d != "" {
-		rows[slotDNS] = func() { ovKV(c, T.OvDNS, func() { monoText(c, d).SingleLine() }) }
+	rows[slotDNS] = func() {
+		if d := dnsModeText(m.DNSMode); d != "" {
+			ovKV(c, T.OvDNS, func() { monoText(c, d).SingleLine() })
+			return
+		}
+		// Only the helper can read it (status.SetHelper).
+		why := ""
+		if h := s.Helper.State; h != status.HelperConnected && h != status.HelperUnknown {
+			why = T.NeedsHelper
+		}
+		ovMissing(c, T.OvDNS, why)
 	}
+	rows[slotAddr] = func() { ovMissing(c, T.OvProxyPort, "") }
 	if ports := portsText(m.Config); ports != "" {
 		rows[slotAddr] = func() {
 			ovKV(c, T.OvProxyPort, func() { monoText(c, ports).SingleLine().Shrink(1).Selectable() })
