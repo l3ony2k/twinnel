@@ -109,16 +109,10 @@ func ovCard(c *ui.Context, title, tip string, trailing func(), body func()) ui.E
 	})
 }
 
-// ovLineH is the height of a card's plain key–value line: 32 on Windows,
-// as a SettingsCard's text-only line (4.3), the platform's row height
-// elsewhere. A line that holds a control (the mode, TUN, the exit node, a
-// button) keeps plat.rowMinHeight (kvWith).
-func ovLineH() float32 {
-	if plat.fluent {
-		return 32
-	}
-	return plat.rowMinHeight
-}
+// ovLineH is the height of a card's plain key–value line
+// (plat.kvLineH). A line that holds a control (the mode, TUN, the exit
+// node, a button) keeps plat.rowMinHeight (kvWith).
+func ovLineH() float32 { return plat.kvLineH }
 
 // ovKV is kvWith for a plain line of a card: label and value at
 // ovLineH.
@@ -155,7 +149,7 @@ func (a *app) quickActions(c *ui.Context, s status.Snapshot) {
 	live := s.MihomoLive()
 	lock := mihomoLockTip(s) // why the mihomo actions are off, if another mihomo is on the port
 	row := ui.Row(c.Key("quick")).Gap(8).AlignItems(ui.Center)
-	if plat.fluent {
+	if plat.commandBar {
 		row.FillWidth() // the CommandBar's width, which its commands fit (commandBar)
 	} else {
 		row.Wrap()
@@ -183,7 +177,7 @@ func (a *app) quickActions(c *ui.Context, s status.Snapshot) {
 		bar.measure("test-all", b)
 		env := proxyEnv(m.Config)
 		recovery := !a.bannerOffers(s, "recovery") // never twice on one screen
-		// On Windows the row is a CommandBar (4.1): the commands used most
+		// On Windows and Linux the row is a CommandBar (4.1): the commands used most
 		// as buttons, then 应急恢复, and 重载配置 / 重启 mihomo under "…";
 		// the ones that do not fit the row fold into "…", last first (N3).
 		opt := []string{"copy-env", "dashboard"}
@@ -191,7 +185,7 @@ func (a *app) quickActions(c *ui.Context, s status.Snapshot) {
 			opt = append(opt, "recovery")
 		}
 		shown := len(opt)
-		if plat.fluent {
+		if plat.commandBar {
 			shown = bar.fit(c, opt, []string{"test-all", "more"}, 8)
 		}
 		show := func(key string) bool {
@@ -220,7 +214,7 @@ func (a *app) quickActions(c *ui.Context, s status.Snapshot) {
 			}
 			bar.measure("dashboard", d)
 		}
-		if plat.fluent {
+		if plat.commandBar {
 			if show("recovery") {
 				bar.measure("recovery", a.recoveryMenu(c, s).Shrink(0))
 			}

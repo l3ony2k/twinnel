@@ -67,6 +67,10 @@ func (a *app) mainView(c *ui.Context) {
 	if c.Vibrancy() {
 		c.Root().Background(ui.Transparent)
 	}
+	if a.win != nil {
+		w, _ := a.win.ContentSize()
+		a.side.narrow = w > 0 && w < sideNarrowW
+	}
 	a.sideToggle(c) // sidebar.go: first in Tab order, over the layout
 	a.paneKeys(c)
 	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
@@ -1034,8 +1038,13 @@ func (a *app) tailscalePage(c *ui.Context, s status.Snapshot) {
 	a.controlError(c, pendTS)
 	st := ts.State
 	card(c, "", func() {
-		ui.Row(c).Gap(24).Children(func() {
-			ui.Column(c).Gap(gapRow).Basis(0).Grow(1).Children(func() {
+		// Two columns, or one in a narrow window.
+		cols, column := ui.Row(c).Gap(24), func() ui.Element { return ui.Column(c).Gap(gapRow).Basis(0).Grow(1) }
+		if a.side.narrow {
+			cols, column = ui.Column(c).Gap(gapRow), func() ui.Element { return ui.Column(c).Gap(gapRow) }
+		}
+		cols.Children(func() {
+			column().Children(func() {
 				kv(c, T.Account, st.User)
 				if st.Tailnet != "" {
 					kv(c, T.OvTailnet, st.Tailnet)
@@ -1050,7 +1059,7 @@ func (a *app) tailscalePage(c *ui.Context, s status.Snapshot) {
 				kvMono(c, T.Version, st.Version)
 				kv(c, T.Install, T.InstallKind(string(ts.Install.Kind))+sourceSuffix(ts.Install.Source))
 			})
-			ui.Column(c).Gap(gapRow).Basis(0).Grow(1).Children(func() {
+			column().Children(func() {
 				kvTip(c, T.MagicDNS, T.TipMagicDNS, onOff(st.Prefs.MagicDNS))
 				kv(c, T.ShieldsUp, onOff(st.Prefs.ShieldsUp))
 				kvTipWith(c, T.ExitNode, T.InfoExitNode, nil, func() { kvControl(a.exitNodePicker(c, s)) })

@@ -1525,7 +1525,7 @@ func (a *app) applyCard(c *ui.Context, s status.Snapshot) {
 	w := a.helperWrites(s)
 	busy := d.busy != ""
 	groupBox(c, t).Key("apply").Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).MinHeight(28).Children(func() {
+		a.wrapNarrow(ui.Row(c).Gap(10).AlignItems(ui.Center).MinHeight(28)).Children(func() {
 			switch {
 			case a.composeProgress() != "":
 				// A long apply or preview says what it waits for, in place

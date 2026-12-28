@@ -35,21 +35,25 @@ import (
 //     the portal's accent and color scheme, the title bar drawn by the app
 //     with the desktop's window buttons over it (none where the compositor
 //     decorates: KWin, Hyprland), boxed lists of radius 12 with 6 on
-//     controls, 46 px rows; the tray icon's menu, and its activation (a
+//     controls, 32 px rows with or without a control; the tray icon's menu, and its activation (a
 //     left click on KDE/quickshell, a double click on GNOME) opens the
 //     panel as a window at the top right (panel_linux.go).
 type platformStyle struct {
 	// Window chrome.
-	titleBar       mygo.TitleBarStyle
-	sidebarMat     mygo.Vibrancy // material behind the sidebar; "" = opaque
-	sidebarWidth   float32
-	contentMax     float32 // widest a page's content grows
-	pagePadX       float32
-	pagePadTop     float32
-	groupRadius    float32 // grouped boxes (cards)
-	controlRadius  float32
-	innerRadius    float32 // boxes inside a group: tiles, code, editors
-	rowMinHeight   float32
+	titleBar      mygo.TitleBarStyle
+	sidebarMat    mygo.Vibrancy // material behind the sidebar; "" = opaque
+	sidebarWidth  float32
+	contentMax    float32 // widest a page's content grows
+	pagePadX      float32
+	pagePadTop    float32
+	groupRadius   float32 // grouped boxes (cards)
+	controlRadius float32
+	innerRadius   float32 // boxes inside a group: tiles, code, editors
+	rowMinHeight  float32
+	// minWindowW is the main window's narrowest. Linux's is what a tiling
+	// compositor may give (Hyprland, niri): it sizes windows as it likes and cuts
+	// off what a wider minimum lays out.
+	minWindowW     int
 	bodySize       float32 // body text
 	smallSize      float32 // secondary text, captions
 	calloutSize    float32 // notes, hints, table cells, code: one step under body
@@ -67,6 +71,13 @@ type platformStyle struct {
 	sidebarKey     ui.Key  // the sidebar toggle's key without modifiers (Linux: F9, as GNOME's apps); 0 = none
 	adwaita        bool    // libadwaita's colors (Linux)
 	fluent         bool    // WinUI's colors (Windows)
+	// kvLineH is the height of a card's text-only key–value line (ovKV);
+	// Windows' is tighter than a line that holds a control (rowMinHeight).
+	kvLineH float32
+	// commandBar: 总览's quick actions stay on one row and fold what does
+	// not fit into "…" (WinUI's CommandBar, GNOME's overflow menus);
+	// false wraps them.
+	commandBar bool
 	// Type: the UI font ("" is the system's) and the one for large titles
 	// (Segoe UI Variable's Text and Display optical sizes on Windows 11,
 	// Segoe UI before it).
@@ -125,7 +136,7 @@ func platformFor(goos string) platformStyle {
 		return platformStyle{
 			titleBar: mygo.TitleBarHidden, titleBarHeight: 48, sidebarMat: mygo.VibrancyMica,
 			sidebarWidth: 240, contentMax: 1000, pagePadX: 32, pagePadTop: 24,
-			groupRadius: 8, controlRadius: 4, innerRadius: 6, rowMinHeight: 40,
+			groupRadius: 8, controlRadius: 4, innerRadius: 6, minWindowW: 760, rowMinHeight: 40, kvLineH: 32, commandBar: true,
 			// Fluent's type ramp has Caption 12 and Body 14, nothing between:
 			// secondary text (callouts, notes, table cells) is a Caption.
 			bodySize: 14, smallSize: 12, calloutSize: 12, leadSize: 16, figureSize: 20, panelTextSize: 13, titleSize: 28, headingSize: 14,
@@ -143,7 +154,7 @@ func platformFor(goos string) platformStyle {
 		return platformStyle{
 			titleBar: mygo.TitleBarHidden, titleBarHeight: 52, sidebarKey: ui.KeyF9, adwaita: true,
 			sidebarWidth: 220, contentMax: 900, pagePadX: 24, pagePadTop: 24,
-			groupRadius: 12, controlRadius: 6, innerRadius: 8, rowMinHeight: 46,
+			groupRadius: 12, controlRadius: 6, innerRadius: 8, minWindowW: 480, rowMinHeight: 32, kvLineH: 32, commandBar: true,
 			bodySize: 14, smallSize: 12, calloutSize: 13, leadSize: 16, figureSize: 20, panelTextSize: 13, titleSize: 20, headingSize: 14,
 			titleWeight: 700, headingWeight: 700, panelPad: 16, panelWindow: true,
 			titleBarSize: 15, titleBarWeight: 700, navSel: navNeutral,
@@ -158,7 +169,7 @@ func platformFor(goos string) platformStyle {
 	return platformStyle{ // darwin
 		titleBar: mygo.TitleBarHiddenInset, sidebarMat: mygo.VibrancySidebar,
 		sidebarWidth: 216, contentMax: 1080, pagePadX: 28, pagePadTop: 20,
-		groupRadius: 10, controlRadius: 6, innerRadius: 8, rowMinHeight: 24,
+		groupRadius: 10, controlRadius: 6, innerRadius: 8, minWindowW: 760, rowMinHeight: 24, kvLineH: 24,
 		bodySize: 13, smallSize: 11, calloutSize: 12, leadSize: 15, figureSize: 20, panelTextSize: 13, titleSize: 20, headingSize: 13,
 		titleWeight: 600, headingWeight: 600, panelPad: 14, panelMaterialOK: true,
 		pushFace: true, trayTitle: true, dock: true, trafficLights: true,

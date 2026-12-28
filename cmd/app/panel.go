@@ -600,8 +600,8 @@ func versionSuffix(v string) string {
 // content, to the content's height, as the live flyout's FitContent does,
 // so neither shows empty space under it.
 func (a *app) fitShotPanel(box ui.Element) {
-	if !(a.shotMode || plat.panelWindow) || a.panel == nil {
-		return // a flyout fits its content itself (FitContent)
+	if !(a.shotMode || plat.panelWindow) || a.panel == nil || a.panelFills {
+		return // a flyout fits its content itself (FitContent); a layer surface needs no size
 	}
 	h := int(math.Ceil(float64(box.LayoutBounds().H)))
 	if h <= 0 || h == a.panelShotH {

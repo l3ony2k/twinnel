@@ -309,3 +309,25 @@ func TestExpanderHeadsKeepTheirControls(t *testing.T) {
 		}
 	}
 }
+
+// The rail's selected row has the round corners of the expanded one's.
+func TestLinuxRailSelectionIsRound(t *testing.T) {
+	a, tr := shellTester(t, "linux", 1280, 800)
+	for _, m := range []sidebarMode{sideExpanded, sideRail} {
+		a.side.setMode(m)
+		for range 40 {
+			tr.Frame()
+		}
+		e, ok := accessNamed(tr, i18n.T.PageOverview)
+		if !ok {
+			t.Fatal("no overview row")
+		}
+		img, r := tr.Image(), e.Bounds
+		out := pixel(img, r.X-3, r.Y+r.H/2)
+		corner, edge := pixel(img, r.X+1, r.Y+1), pixel(img, r.X+1, r.Y+r.H/2)
+		t.Logf("mode %v row %+v out %v corner %v edge %v", m, r, out, corner, edge)
+		if !colorNear(corner, out, 3) || colorNear(edge, out, 3) {
+			t.Errorf("mode %v: corner %v, side %v, sidebar %v", m, corner, edge, out)
+		}
+	}
+}

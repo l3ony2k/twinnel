@@ -1,6 +1,10 @@
 package main
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // Where the Linux panel window goes (panel_linux.go). AppIndicator tells
 // neither where the tray icon is nor where it was clicked, so the panel
@@ -57,4 +61,37 @@ func panelOrigin(wa rect, w, h int, pos string, px, py int, ptrOK bool) (int, in
 		}
 	}
 	return max(left, right), top
+}
+
+// panelAlign is where pos puts the panel in a surface over the work area:
+// its place across and down.
+func panelAlign(pos string) (across, down ui.Align) {
+	switch strings.ToLower(strings.TrimSpace(pos)) {
+	case "top-left":
+		return ui.Start, ui.Start
+	case "bottom-left":
+		return ui.Start, ui.End
+	case "bottom-right":
+		return ui.End, ui.End
+	case "center":
+		return ui.Center, ui.Center
+	}
+	return ui.End, ui.Start
+}
+
+// panelInCorner draws the panel at pos in a surface that covers the work
+// area; a press beside it closes the panel, as a menu. A
+// press on the panel's own empty room falls through to the surface too,
+// and is left alone.
+func (a *app) panelInCorner(c *ui.Context, pos string, dismiss func()) {
+	across, down := panelAlign(pos)
+	c.Root().Background(ui.Transparent).Padding(panelMargin).AlignItems(across).Justify(down)
+	back := ui.Box(c.Key("panel-back")).Absolute().Top(0).Left(0).Right(0).Bottom(0).AccessHidden(true)
+	box := ui.Column(c.Key("panel-box")).Width(panelWidth).Shrink(0)
+	box.Children(func() { a.panelView(c) })
+	if back.Pressed() || back.RightClicked() {
+		if x, y, ok := back.PointerPosition(); ok && !box.LayoutBounds().Contains(x+back.LayoutBounds().X, y+back.LayoutBounds().Y) {
+			dismiss()
+		}
+	}
 }
