@@ -6,10 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"time"
 
-	"github.com/ebitengine/purego"
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,26 +31,15 @@ var gtkTheme struct {
 func bindGTKTheme() bool {
 	g := &gtkTheme
 	g.once.Do(func() {
-		gtk, err := purego.Dlopen("libgtk-3.so.0", purego.RTLD_LAZY)
-		if err != nil {
-			return
-		}
-		gdk, err := purego.Dlopen("libgdk-3.so.0", purego.RTLD_LAZY)
-		if err != nil {
-			return
-		}
-		gobject, err := purego.Dlopen("libgobject-2.0.so.0", purego.RTLD_LAZY)
-		if err != nil {
-			return
-		}
-		g.ok = bindGTK(gtk, &g.newContext, "gtk_style_context_new") &&
-			bindGTK(gtk, &g.lookup, "gtk_style_context_lookup_color") &&
-			bindGTK(gobject, &g.unref, "g_object_unref") &&
-			bindGTK(gtk, &g.newProvider, "gtk_css_provider_new") &&
-			bindGTK(gtk, &g.loadPath, "gtk_css_provider_load_from_path") &&
-			bindGTK(gdk, &g.screen, "gdk_screen_get_default") &&
-			bindGTK(gtk, &g.addProvider, "gtk_style_context_add_provider_for_screen") &&
-			bindGTK(gtk, &g.removeProvider, "gtk_style_context_remove_provider_for_screen")
+		g.ok = bindGTK(libGTK, gtkFuncs{
+			"gtk_style_context_new":                        &g.newContext,
+			"gtk_style_context_lookup_color":               &g.lookup,
+			"gtk_css_provider_new":                         &g.newProvider,
+			"gtk_css_provider_load_from_path":              &g.loadPath,
+			"gtk_style_context_add_provider_for_screen":    &g.addProvider,
+			"gtk_style_context_remove_provider_for_screen": &g.removeProvider,
+		}) && bindGTK(libGDK, gtkFuncs{"gdk_screen_get_default": &g.screen}) &&
+			bindGTK(libGObject, gtkFuncs{"g_object_unref": &g.unref})
 	})
 	return g.ok && g.screen() != 0
 }
@@ -78,49 +64,33 @@ func (realProbes) desktopColors() desktopColors {
 	return d
 }
 
-// cssPoll is how often the user's gtk.css is looked at: GTK 3 reads it
-// once, at the start, and a recoloring tool rewrites it at any time.
-const cssPoll = 2 * time.Second
-
-func (realProbes) watchDesktopColors(changed func()) {
+// userCSSDir is where GTK 3 reads the user's style sheet, gtk.css, "" if
+// unknown. GTK reads it once, at the start; a recoloring tool rewrites it
+// at any time.
+func userCSSDir() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
-		return
+		return ""
 	}
-	dir = filepath.Join(dir, "gtk-3.0")
-	last := cssStamp(dir)
-	go func() {
-		for range time.Tick(cssPoll) {
-			now := cssStamp(dir)
-			if now == last {
-				continue
-			}
-			last = now
-			mygo.RunOnMain(func() { reloadUserCSS(filepath.Join(dir, "gtk.css")) })
-			changed()
-		}
-	}()
+	return filepath.Join(dir, "gtk-3.0")
 }
 
-// cssStamp is the newest change of the style sheets in dir and how many
-// there are (gtk.css imports others beside it, as KDE's colors.css).
-func cssStamp(dir string) (s struct {
-	newest int64
-	n      int
-}) {
-	files, _ := filepath.Glob(filepath.Join(dir, "*.css"))
+// desktopStamp looks at all the style sheets there: gtk.css imports others
+// beside it, as KDE's colors.css.
+func (realProbes) desktopStamp() (s desktopStamp) {
+	files, _ := filepath.Glob(filepath.Join(userCSSDir(), "*.css"))
 	for _, f := range files {
 		if fi, err := os.Stat(f); err == nil { // follows links: dotfiles managers link it
 			s.newest = max(s.newest, fi.ModTime().UnixNano())
-			s.n++
+			s.files++
 		}
 	}
 	return s
 }
 
-// reloadUserCSS puts the changed gtk.css over the one GTK loaded at the
-// start. Main thread.
-func reloadUserCSS(path string) {
+// reloadDesktop puts the changed gtk.css over the one GTK loaded at the
+// start.
+func (realProbes) reloadDesktop() {
 	if !bindGTKTheme() {
 		return
 	}
@@ -130,6 +100,7 @@ func reloadUserCSS(path string) {
 		g.unref(g.provider)
 		g.provider = 0
 	}
+	path := filepath.Join(userCSSDir(), "gtk.css")
 	if _, err := os.Stat(path); err != nil {
 		return
 	}

@@ -52,7 +52,7 @@ func TrayIconFor(s Snapshot) TrayIcon {
 		return TrayWarn
 	case live && m.Config.Mode != "" && !strings.EqualFold(string(m.Config.Mode), string(mihomo.ModeRule)):
 		return TrayMode
-	case s.Helper.State != HelperUnknown && s.Helper.State != HelperConnected:
+	case s.Helper.State.Down():
 		return TrayNoHelper
 	case s.Level == LevelUnknown:
 		return TrayUnknown

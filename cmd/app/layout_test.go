@@ -56,7 +56,7 @@ func layoutSnapshot(now time.Time) status.Snapshot {
 
 // layoutApp is an app that draws layoutSnapshot without a monitor
 // loop, a helper or a controller.
-func layoutApp(t *testing.T) (*app, status.Snapshot) {
+func layoutApp(t testing.TB) (*app, status.Snapshot) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	now := time.Date(2026, 11, 28, 7, 42, 0, 0, time.Local)

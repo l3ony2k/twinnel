@@ -74,7 +74,7 @@ type app struct {
 	settings  settingsForm
 	logs      logsView
 	events    eventLog      // the helper's events, for 日志 → Twinnel (eventlog.go)
-	desktop   desktopColors // the colors the desktop's theme declares (skin.go)
+	desktop   desktopLook   // the desktop's own colors (skin.go)
 	probes    machineProbes // reads of this computer (probes.go); fixtures in shot mode
 	shotMode  bool          // TWINNEL_SHOTS: the panel draws its own background
 	// panelShotH is the content height shot mode's panel was last sized

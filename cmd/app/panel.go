@@ -204,7 +204,7 @@ func (a *app) panelAttention(c *ui.Context, s status.Snapshot) {
 		}
 	}
 	health := a.healthAttention(s)
-	helper := s.Helper.State != status.HelperConnected && s.Helper.State != status.HelperUnknown
+	helper := s.Helper.State.Down()
 	if len(reasons) == 0 && !health && !helper {
 		return
 	}

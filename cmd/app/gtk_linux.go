@@ -22,23 +22,35 @@ const programName = "twinnel"
 // otherwise take the executable's name (Twinnel): KWin looks for the
 // desktop entry by the exact name and drew the generic Wayland icon.
 func setProgramName() {
-	lib, err := purego.Dlopen("libglib-2.0.so.0", purego.RTLD_LAZY|purego.RTLD_GLOBAL)
-	if err != nil {
-		return
-	}
 	var set func(string)
-	if bindGTK(lib, &set, "g_set_prgname") {
+	if bindGTK("libglib-2.0.so.0", gtkFuncs{"g_set_prgname": &set}) {
 		set(programName)
 	}
 }
 
-// bindGTK binds fn to the library's symbol, or reports that it has none.
-func bindGTK(lib uintptr, fn any, symbol string) bool {
-	p, err := purego.Dlsym(lib, symbol)
-	if err != nil || p == 0 {
+const (
+	libGTK     = "libgtk-3.so.0"
+	libGDK     = "libgdk-3.so.0"
+	libGObject = "libgobject-2.0.so.0"
+)
+
+// gtkFuncs are C functions by name, each with the Go func to bind.
+type gtkFuncs map[string]any
+
+// bindGTK binds fns to the library's functions, or reports that the
+// library or one of them is missing.
+func bindGTK(library string, fns gtkFuncs) bool {
+	lib, err := purego.Dlopen(library, purego.RTLD_LAZY|purego.RTLD_GLOBAL) // as MyGo loads them
+	if err != nil {
 		return false
 	}
-	purego.RegisterFunc(fn, p)
+	for name, fn := range fns {
+		p, err := purego.Dlsym(lib, name)
+		if err != nil || p == 0 {
+			return false
+		}
+		purego.RegisterFunc(fn, p)
+	}
 	return true
 }
 
@@ -62,19 +74,12 @@ var layerShell struct {
 func fillWorkArea(win uintptr) bool {
 	l := &layerShell
 	l.once.Do(func() {
-		shell, err := purego.Dlopen("libgtk-layer-shell.so.0", purego.RTLD_LAZY)
-		if err != nil {
-			return
-		}
-		gtk, err := purego.Dlopen("libgtk-3.so.0", purego.RTLD_LAZY)
-		if err != nil {
-			return
-		}
-		l.ok = bindGTK(shell, &l.isLayerWindow, "gtk_layer_is_layer_window") &&
-			bindGTK(shell, &l.setAnchor, "gtk_layer_set_anchor") &&
-			bindGTK(shell, &l.setMargin, "gtk_layer_set_margin") &&
-			bindGTK(shell, &l.setMonitor, "gtk_layer_set_monitor") &&
-			bindGTK(gtk, &l.setSizeReq, "gtk_widget_set_size_request")
+		l.ok = bindGTK("libgtk-layer-shell.so.0", gtkFuncs{
+			"gtk_layer_is_layer_window": &l.isLayerWindow,
+			"gtk_layer_set_anchor":      &l.setAnchor,
+			"gtk_layer_set_margin":      &l.setMargin,
+			"gtk_layer_set_monitor":     &l.setMonitor,
+		}) && bindGTK(libGTK, gtkFuncs{"gtk_widget_set_size_request": &l.setSizeReq})
 	})
 	if !l.ok || win == 0 || !l.isLayerWindow(win) {
 		return false
@@ -93,17 +98,9 @@ func fillWorkArea(win uintptr) bool {
 // the start, and MyGo only ever adds to it: an app started on a dark
 // desktop stayed dark until it was restarted.
 func followLightScheme(tray *mygo.Tray) {
-	gtk, err := purego.Dlopen("libgtk-3.so.0", purego.RTLD_LAZY)
-	if err != nil {
-		return
-	}
-	gobject, err := purego.Dlopen("libgobject-2.0.so.0", purego.RTLD_LAZY)
-	if err != nil {
-		return
-	}
 	var settings func() uintptr
 	var set func(obj uintptr, name string, value int32, end uintptr)
-	if !bindGTK(gtk, &settings, "gtk_settings_get_default") || !bindGTK(gobject, &set, "g_object_set") {
+	if !bindGTK(libGTK, gtkFuncs{"gtk_settings_get_default": &settings}) || !bindGTK(libGObject, gtkFuncs{"g_object_set": &set}) {
 		return
 	}
 	tray.OnAppearanceChange(func() {

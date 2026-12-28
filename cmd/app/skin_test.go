@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -136,5 +137,44 @@ func TestRadiiFollowCorners(t *testing.T) {
 			}
 			t.Errorf("%s:%d: a radius that ignores the corners setting: %s", f, i+1, strings.TrimSpace(l))
 		}
+	}
+}
+
+// styledProbes is a desktop whose user style sheet changes.
+type styledProbes struct {
+	shotProbes
+	stamp   desktopStamp
+	looks   int
+	reloads int
+}
+
+func (p *styledProbes) desktopStamp() desktopStamp { p.looks++; return p.stamp }
+func (p *styledProbes) reloadDesktop()             { p.reloads++ }
+func (p *styledProbes) desktopColors() desktopColors {
+	return desktopColors{"window_bg_color": ui.Color{R: uint8(p.reloads), A: 255}}
+}
+
+// Frames see a changed style sheet, looking at it every desktopCheckEvery
+// at most, and read the colors again only then.
+func TestDesktopLookFollowsTheStyleSheet(t *testing.T) {
+	asLinux(t)
+	p := &styledProbes{stamp: desktopStamp{newest: 1, files: 1}}
+	ran := make(chan struct{}, 1)
+	a := &app{probes: p, onMain: func(f func()) { f(); ran <- struct{}{} }}
+	a.desktop.stamp = p.stamp
+	now := time.Now()
+	a.checkDesktopLook(now)
+	for i := range 100 { // an animation's frames
+		a.checkDesktopLook(now.Add(time.Duration(i) * 16 * time.Millisecond))
+	}
+	if p.looks != 1 || p.reloads != 0 {
+		t.Fatalf("unchanged: %d looks, %d reloads", p.looks, p.reloads)
+	}
+	p.stamp.newest = 2
+	a.checkDesktopLook(now.Add(desktopCheckEvery))
+	<-ran
+	a.checkDesktopLook(now.Add(2 * desktopCheckEvery))
+	if bg := a.desktop.colors["window_bg_color"]; p.reloads != 1 || bg.R != 1 {
+		t.Errorf("changed: %d reloads, background %v", p.reloads, bg)
 	}
 }

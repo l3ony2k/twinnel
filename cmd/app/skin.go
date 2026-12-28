@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"runtime"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -217,6 +218,7 @@ func setCorners(square bool) {
 // applyTheme sets the theme the settings choose for the system's
 // appearance (or TWINNEL_THEME's when set). Main thread.
 func (a *app) applyTheme(c *ui.Context) {
+	a.checkDesktopLook(time.Now())
 	dark := c.Theme().Dark
 	switch a.theme {
 	case "dark":
@@ -230,7 +232,7 @@ func (a *app) applyTheme(c *ui.Context) {
 		c.SetTheme(t)
 		return
 	}
-	if t, s, ok := desktopTheme(a.desktop, dark, c.Preferences()); ok && (a.theme == "" || t.Dark == dark) {
+	if t, s, ok := desktopTheme(a.desktop.colors, dark, c.Preferences()); ok && (a.theme == "" || t.Dark == dark) {
 		look = s
 		c.SetTheme(t)
 		return
@@ -239,21 +241,61 @@ func (a *app) applyTheme(c *ui.Context) {
 	c.SetTheme(systemTheme(dark, c.Preferences()))
 }
 
+// desktopLook is what the app knows of the desktop's colors. Main thread.
+type desktopLook struct {
+	colors  desktopColors
+	stamp   desktopStamp
+	checked time.Time // when stamp was last looked at
+}
+
+// desktopStamp is the state of the user's style sheets: the newest change
+// and how many there are.
+type desktopStamp struct {
+	newest int64
+	files  int
+}
+
 // followDesktopTheme reads the desktop's colors now and whenever its
-// theme changes. Main thread.
+// theme changes; checkDesktopLook sees the user's own style sheet change.
+// Main thread.
 func (a *app) followDesktopTheme() {
 	if !plat.adwaita {
 		return
 	}
-	read := func() {
-		a.desktop = a.probes.desktopColors()
-		a.invalidate()
-	}
-	read()
+	a.desktop.stamp = a.probes.desktopStamp()
+	a.readDesktopColors()
 	mygo.Theme.OnUpdated(func() {
-		go mygo.RunOnMain(read) // after GTK has loaded the new theme
+		go mygo.RunOnMain(a.readDesktopColors) // after GTK has loaded the new theme
 	})
-	a.probes.watchDesktopColors(func() { mygo.RunOnMain(read) })
+}
+
+func (a *app) readDesktopColors() {
+	a.desktop.colors = a.probes.desktopColors()
+	a.invalidate()
+}
+
+// desktopCheckEvery is the least time between two looks at the user's
+// style sheet.
+const desktopCheckEvery = 2 * time.Second
+
+// checkDesktopLook looks whether the user's style sheet changed. Frames
+// call it (the status redraws a window that shows every few seconds), so
+// that nothing runs while only the tray icon is there.
+func (a *app) checkDesktopLook(now time.Time) {
+	d := &a.desktop
+	if !plat.adwaita || a.probes == nil || now.Sub(d.checked) < desktopCheckEvery {
+		return
+	}
+	d.checked = now
+	stamp := a.probes.desktopStamp()
+	if stamp == d.stamp {
+		return
+	}
+	d.stamp = stamp
+	go a.runOnMain(func() { // not amid a frame: GTK restyles its windows
+		a.probes.reloadDesktop()
+		a.readDesktopColors()
+	})
 }
 
 // themeRow is 设置 → 通用 → 主题, and on Linux 圆角 under it.

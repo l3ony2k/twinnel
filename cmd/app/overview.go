@@ -603,7 +603,7 @@ func (a *app) mihomoRows(c *ui.Context, s status.Snapshot) ovRows {
 		}
 		// Only the helper can read it (status.SetHelper).
 		why := ""
-		if h := s.Helper.State; h != status.HelperConnected && h != status.HelperUnknown {
+		if s.Helper.State.Down() {
 			why = T.NeedsHelper
 		}
 		ovMissing(c, T.OvDNS, why)
@@ -689,8 +689,8 @@ const tailscaleAdminURL = "https://login.tailscale.com/admin/machines"
 // shared ones, then 出口节点, MagicDNS and 本机 across from mihomo's 出口,
 // DNS and 代理端口, then IP and Tailnet across from 模式 and TUN: as
 // many rows as mihomo's. A key about to expire is said on 状态, in the
-// state's place: a half-width card has no room for both and the button (its date, and how Tailscale was installed, are on the
-// devices page). Down or logged out, the card is one body instead.
+// state's place: a half-width card has no room for both and the button.
+// Its date, and how Tailscale was installed, are on the devices page. Down or logged out, the card is one body instead.
 func (a *app) tsCardRows(c *ui.Context, s status.Snapshot) ovRows {
 	t := c.Theme()
 	T := i18n.T
