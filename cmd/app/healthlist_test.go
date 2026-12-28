@@ -8,6 +8,7 @@ import (
 
 	"github.com/l3ony2k/twinnel/core/health"
 	"github.com/l3ony2k/twinnel/core/i18n"
+	"github.com/l3ony2k/twinnel/core/status"
 )
 
 // healthTester draws the health page of a report holding checks, on
@@ -103,7 +104,7 @@ func TestHealthUnfolds(t *testing.T) {
 	bad := health.CheckReport{ID: "vpn-conflict", Title: "vpn", Result: health.Result{Status: health.StatusFail,
 		Summary: "own-words", Evidence: []string{"raw-evidence"}, Reasons: []string{health.ReasonVPNOther}}}
 	good := okCheck((health.MagicDNS{}).ID())
-	fix := rowFixes(bad, health.Darwin)[0].text
+	fix := rowFixes(bad, reportPlatform(status.Snapshot{}))[0].text // the report names no platform: this one's words
 	tr := healthTester(t, "darwin", []health.CheckReport{bad, good})
 	see := func(when string, yes, no []string) {
 		t.Helper()
