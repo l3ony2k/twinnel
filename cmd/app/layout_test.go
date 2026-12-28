@@ -151,8 +151,8 @@ func TestPageLayoutAllWidthsAndScales(t *testing.T) {
 					if col.X < pane.X-0.5 || col.X+col.W > pane.X+pane.W+0.5 {
 						t.Errorf("%s: column %+v outside the pane %+v", where, col, pane)
 					}
-					if col.W > pageMaxWidth(p)+0.5 {
-						t.Errorf("%s: column %.1f wider than its max %v", where, col.W, pageMaxWidth(p))
+					if col.W > plat.contentMax+0.5 {
+						t.Errorf("%s: column %.1f wider than its max %v", where, col.W, plat.contentMax)
 					}
 					left, right := col.X-pane.X, pane.X+pane.W-(col.X+col.W)
 					switch {

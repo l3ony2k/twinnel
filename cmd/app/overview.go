@@ -31,23 +31,11 @@ import (
 // Addresses, ports, versions and DNS modes are monospaced (monoText);
 // the tiles' figures use tabular digits of the system face.
 
-// ovMaxWidth is the widest the overview grows: a dashboard uses the
-// window, where the other pages keep plat.contentMax for reading.
-const ovMaxWidth = 1280
-
 // Breakpoints of the overview's grids, in the page column's width.
 const (
 	ovTilesWide = 720 // four tiles in a row from here, else two
 	ovTileGap   = 12
 )
-
-// pageMaxWidth is how wide a page's content may grow.
-func pageMaxWidth(page string) float32 {
-	if page == pageOverview {
-		return max(plat.contentMax, ovMaxWidth)
-	}
-	return plat.contentMax
-}
 
 func (a *app) overviewPage(c *ui.Context, s status.Snapshot) {
 	T := i18n.T

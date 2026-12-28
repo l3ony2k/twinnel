@@ -94,14 +94,14 @@ func (a *app) mainView(c *ui.Context) {
 					a.pageScroll[a.page] = st
 				}
 				ui.Scroll(c.Key("page:"+a.page)).TrackScroll(st).Grow(1).ScrollbarInsets(barH, 0, 0, 0).Children(func() {
-					// The column stops growing at pageMaxWidth and is
+					// The column stops growing at plat.contentMax and is
 					// centered in the pane past it (full screen, wide
 					// displays): the slack splits equally left and right;
 					// on Windows it stays left and the slack goes right
 					// (columnInsets).
-					left, right := columnInsets(a.paneW, pageMaxWidth(a.page))
+					left, right := columnInsets(a.paneW, plat.contentMax)
 					ui.Column(c).Padding(barH+4, right, 32, left).AlignItems(ui.Start).Children(func() {
-						col := ui.Column(c).Gap(gapGroup).FillWidth().MaxWidth(pageMaxWidth(a.page))
+						col := ui.Column(c).Gap(gapGroup).FillWidth().MaxWidth(plat.contentMax)
 						col.Children(func() {
 							a.pageBody(c, s)
 						})
@@ -165,7 +165,7 @@ func (a *app) toolbar(c *ui.Context, h float32, scrolled bool) {
 	// left and right edges at every width (columnInset), the title only
 	// moving right to clear the traffic lights and the sidebar toggle.
 	// Logs fill the pane, and so does their bar.
-	inner := pageMaxWidth(a.page)
+	inner := plat.contentMax
 	if a.page == pageLogs {
 		inner = 0
 	}
