@@ -665,8 +665,9 @@ const tailscaleAdminURL = "https://login.tailscale.com/admin/machines"
 
 // tsCardRows are the Tailscale card's rows by slot (ovGrid): the
 // shared ones, then 出口节点, MagicDNS and 本机 across from mihomo's 出口,
-// DNS and 代理端口, then Tailnet, 密钥到期 and 安装. Down or logged out,
-// the card is one body instead.
+// DNS and 代理端口, then IP and Tailnet across from 模式 and TUN, and
+// 密钥到期 when the key expires (how it was installed is on the devices
+// page). Down or logged out, the card is one body instead.
 func (a *app) tsCardRows(c *ui.Context, s status.Snapshot) ovRows {
 	t := c.Theme()
 	T := i18n.T
@@ -732,12 +733,6 @@ func (a *app) tsCardRows(c *ui.Context, s status.Snapshot) ovRows {
 				}
 			})
 		}
-		own++
-	}
-	rows[slotOwn(own)] = func() {
-		ovKV(c, T.Install, func() { // wraps: long in some languages, and the card is half wide
-			ui.Text(c, T.InstallKind(string(ts.Install.Kind))+sourceSuffix(ts.Install.Source)).Grow(1).Wrap().LineHeight(lineText).Selectable()
-		})
 	}
 	return rows
 }
