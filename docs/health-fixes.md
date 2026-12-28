@@ -61,6 +61,7 @@
 | `leak-guard/selected-direct` | 敏感策略组现在直接用本机网络出去。 | 一键修复 `leak-guard-override` | 打开「防泄漏」覆写并应用：从这些策略组里去掉 DIRECT，没节点可用时宁可断开。 |  |
 | `magicdns/mihomo-wrong` | 经 mihomo 解析 tailnet 设备名会得到假地址或没有结果。 | 一键修复 `tailscale-coexist-override` | 重新生成「Tailscale 共存」覆写并应用：tailnet 名字交给 Tailscale 解析，并为设备写好 hosts。 |  |
 | `magicdns/no-system-resolver` | 系统没有把 tailnet 名字交给 Tailscale 解析。 | 无法自动修复 `` | Twinnel 不改 Tailscale 自己的设置。在 Tailscale 里打开「使用 Tailscale DNS」，或在终端运行 tailscale set --accept-dns=true。 | windows 另有措辞；linux 另有措辞 |
+| `magicdns/search-domain` | 当前网络会在设备短名后面加上自己的域名，这样的名字得到了假地址。 | 一键修复 `tailscale-coexist-override` | 重新生成「Tailscale 共存」覆写并应用：设备名加上这个域名后不再给假地址。 |  |
 | `magicdns/system-wrong` | 用 tailnet 设备名访问时，系统解析出的不是设备的地址。 | 一键修复 `tailscale-coexist-override` | 重新生成「Tailscale 共存」覆写并应用：tailnet 名字直接交给 Tailscale 解析，不用 fake-ip。 |  |
 | `peer-short-names/none` | 规则里还没有 tailnet 设备的短名，用短名访问设备会走代理。 | 一键修复 `tailscale-coexist-override` | 重新生成「Tailscale 共存」覆写并应用：按当前设备写入短名规则。 |  |
 | `peer-short-names/outdated` | 规则里的设备短名和现在的 tailnet 对不上。 | 一键修复 `tailscale-coexist-override` | 重新生成「Tailscale 共存」覆写并应用：按当前设备更新短名规则。 |  |

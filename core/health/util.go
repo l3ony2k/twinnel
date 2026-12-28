@@ -127,3 +127,12 @@ func uniq(xs []string) []string {
 	}
 	return out
 }
+
+// SearchDomains are the resolvers' search domains, each once.
+func SearchDomains(rs []Resolver) []string {
+	var out []string
+	for _, r := range rs {
+		out = append(out, r.SearchDomains...)
+	}
+	return uniq(out)
+}

@@ -108,6 +108,13 @@ var reasonCases = map[string]reasonCase{
 		e.system["server.tn.ts.net"] = DNSAnswer{Rcode: "NOERROR", Addrs: []netip.Addr{a("198.18.0.5")}}
 		return e
 	}},
+	ReasonMagicSearch: {MagicDNS{}, func() Env {
+		e := healthyEnv()
+		fake := DNSAnswer{Rcode: "NOERROR", Addrs: []netip.Addr{a("198.18.0.23")}}
+		e.res[0].SearchDomains = []string{"corp.example"}
+		e.system["nas"], e.mihomo["nas.corp.example"] = fake, fake
+		return e
+	}},
 	ReasonMagicMihomo: {MagicDNS{}, func() Env {
 		e := healthyEnv()
 		e.mihomo["nas"] = DNSAnswer{Rcode: "NOERROR", Addrs: []netip.Addr{a("198.18.0.9")}}

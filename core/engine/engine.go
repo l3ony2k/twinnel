@@ -61,6 +61,9 @@ type Engine struct {
 	ServiceRunner *ServiceRunner
 	Bus           *rpc.Bus
 	Log           *slog.Logger
+	// SearchDomains reads the system's DNS search domains now (nil: not
+	// known; short device names are then only covered as such).
+	SearchDomains func(ctx context.Context) ([]string, error)
 	// NetChanges delivers network change reasons (darwin.NetWatcher). Run
 	// turns each into a health trigger and a tailnet refresh.
 	NetChanges <-chan string

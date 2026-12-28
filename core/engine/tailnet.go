@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -59,6 +60,38 @@ func (e *Engine) tailnetIface(ctx context.Context, prev string) string {
 	return name
 }
 
+// maxSearchDomains is how many search domains are remembered.
+const maxSearchDomains = 8
+
+// searchDomains adds the current network's search domains to the ones seen
+// before. Those are kept, so going back and forth between two networks does
+// not re-apply the config each time; the oldest go first when full.
+func (e *Engine) searchDomains(ctx context.Context, seen []string) []string {
+	if e.SearchDomains == nil {
+		return seen
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	now, err := e.SearchDomains(ctx)
+	if err != nil {
+		e.log().Debug("search domains", "err", err)
+		return seen
+	}
+	now = config.CleanSearchDomains(now)
+	if len(now) > maxSearchDomains {
+		now = now[:maxSearchDomains]
+	}
+	out := config.CleanSearchDomains(slices.Concat(seen, now))
+	for i := 0; len(out) > maxSearchDomains; {
+		if slices.Contains(now, out[i]) {
+			i++
+			continue
+		}
+		out = slices.Delete(out, i, i+1)
+	}
+	return out
+}
+
 func isTunnelIface(name string) bool {
 	// utunN on macOS, tailscale0 on Linux, "Tailscale" on Windows.
 	return strings.HasPrefix(name, "utun") || strings.HasPrefix(name, "tailscale") || name == "Tailscale"
@@ -91,6 +124,7 @@ func (e *Engine) RefreshTailnet(ctx context.Context) (rpc.TailnetRefreshResult, 
 	e.tailnetMu.Lock()
 	old, had := e.cachedTailnet()
 	info.Interface = e.tailnetIface(ctx, old.Interface)
+	info.SearchDomains = e.searchDomains(ctx, old.SearchDomains)
 	out.Changed = !had || !sameTailnet(old, info)
 	if out.Changed {
 		e.saveTailnet(info)

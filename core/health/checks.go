@@ -363,6 +363,7 @@ func (MagicDNS) Run(ctx context.Context, env Env) Result {
 	res := Result{Status: StatusOK, Summary: L.msgMagicOK}
 	var sysFail, mihomoFake, mihomoNoAnswer []string
 	noResolver := false
+	var shortFake []string // short names the system gets a fake-ip for
 	for i, nm := range names {
 		sys, err := found[i].sys, found[i].sysErr
 		switch {
@@ -372,6 +373,9 @@ func (MagicDNS) Run(ctx context.Context, env Env) Result {
 		case anyIn(sys.Addrs, fake):
 			res.Evidence = append(res.Evidence, fmt.Sprintf(L.evSys, nm.n, addrs(L, sys)+"  ← fake-ip"))
 			sysFail = append(sysFail, nm.n)
+			if nm.short {
+				shortFake = append(shortFake, nm.n)
+			}
 		case !anyTailnet(sys.Addrs):
 			res.Evidence = append(res.Evidence, fmt.Sprintf(L.evSys, nm.n, addrs(L, sys)+"  ← "+L.evNotTailnet))
 			sysFail = append(sysFail, nm.n)
@@ -399,7 +403,19 @@ func (MagicDNS) Run(ctx context.Context, env Env) Result {
 
 	// Resolver configuration: a scoped resolver for the tailnet suffix
 	// pointing at 100.100.100.100, and reverse zones for 100.x.
+	searchFake := false
 	if rs, err := env.Resolvers(ctx); err == nil {
+		// Did the system ask for "nas.<search domain>" and get a fake-ip?
+		if len(shortFake) > 0 {
+			for _, d := range SearchDomains(rs) {
+				n := shortFake[0] + "." + strings.Trim(d, ".")
+				if mh, err := env.LookupMihomo(ctx, n); err == nil && anyIn(mh.Addrs, fake) {
+					res.Evidence = append(res.Evidence, fmt.Sprintf(L.evMihomo, n, addrs(L, mh)+"  ← fake-ip"))
+					searchFake = true
+					break
+				}
+			}
+		}
 		suffixOK, reverse := false, 0
 		for _, rv := range rs {
 			toQuad := false
@@ -442,7 +458,11 @@ func (MagicDNS) Run(ctx context.Context, env Env) Result {
 			res.Fix.AutoFix = ""
 		}
 		if len(sysFail) > 1 || !noResolver {
-			res.because(ReasonMagicSystem)
+			if searchFake && len(shortFake) == len(sysFail) {
+				res.because(ReasonMagicSearch)
+			} else {
+				res.because(ReasonMagicSystem)
+			}
 		}
 	case len(mihomoFake) > 0 || len(mihomoNoAnswer) > 0:
 		res.Status = StatusWarn

@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -52,6 +53,53 @@ type TailnetInfo struct {
 	// rules and route-exclude stay. Zero value: MagicDNS on (the cached
 	// form of older versions stays valid).
 	MagicDNSOff bool `json:",omitempty"`
+	// SearchDomains are the DNS search domains the networks this machine
+	// used gave it (e.g. "corp.example"). The system may look a short name
+	// up as "nas.corp.example" first: that must not get a fake-ip, or the
+	// real "nas" is never asked for (SearchNames).
+	SearchDomains []string `json:",omitempty"`
+}
+
+// SearchNames are the names the system makes of the peers' short names with
+// the search domains. Only these skip fake-ip, not the whole domain, which
+// may be a real one that belongs behind the proxy.
+func SearchNames(info TailnetInfo) []string {
+	peers, err := normalizePeers(info.PeerShortNames)
+	if err != nil {
+		return nil
+	}
+	covered := coexistDomains(strings.Trim(strings.ToLower(info.MagicDNSSuffix), "."))
+	var out []string
+	for _, d := range CleanSearchDomains(info.SearchDomains) {
+		if coveredBy(d, covered) {
+			continue
+		}
+		for _, p := range peers {
+			if n := p + "." + d; len(n) <= 253 {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+// CleanSearchDomains lowercases search domains, drops the dots around them,
+// duplicates and what is not a domain name (the network chose them).
+func CleanSearchDomains(in []string) []string {
+	var out []string
+next:
+	for _, d := range in {
+		d = strings.Trim(strings.ToLower(strings.TrimSpace(d)), ".")
+		for _, l := range strings.Split(d, ".") {
+			if !labelRE.MatchString(l) {
+				continue next
+			}
+		}
+		if !slices.Contains(out, d) {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 // DefaultTailnetResolver is Tailscale's MagicDNS resolver ("quad-100").
@@ -117,6 +165,9 @@ func TailscaleCoexist(info TailnetInfo) ([]byte, error) {
 	// real answer from Tailscale instead of a fake-ip, without a per-device
 	// list.
 	filter.Content = append(filter.Content, newStr("*"))
+	for _, n := range SearchNames(info) {
+		filter.Content = append(filter.Content, newStr(n))
+	}
 	ns := func() *yaml.Node { n := strSeq(resolver); n.Style = yaml.FlowStyle; return n }
 	dns := newMap()
 	if hosts != nil {
@@ -182,16 +233,16 @@ func TailscaleCoexistLayer(info TailnetInfo) (Layer, error) {
 		return Layer{}, err
 	}
 	suffix := strings.Trim(strings.ToLower(info.MagicDNSSuffix), ".")
-	domains := coexistDomains(suffix)
+	domains, names := coexistDomains(suffix), SearchNames(info)
 	return Layer{
 		ID: "tailscale-coexist", Name: "Tailscale coexist", Kind: KindManaged,
 		Stage: StageCoexist, Enabled: true, Override: b,
-		Transform: func(root *yaml.Node) ([]string, error) { return fixFakeIPFilterMode(root, domains) },
+		Transform: func(root *yaml.Node) ([]string, error) { return fixFakeIPFilterMode(root, domains, names) },
 	}, nil
 }
 
 // fixFakeIPFilterMode rewrites the blacklist-style entries the coexist
-// override appended to dns.fake-ip-filter ("+.<domain>" and "*") for the
+// override appended to dns.fake-ip-filter ("+.<domain>", "*" and names) for the
 // configured fake-ip-filter-mode:
 //
 //   - blacklist (default): kept;
@@ -201,7 +252,7 @@ func TailscaleCoexistLayer(info TailnetInfo) (Layer, error) {
 //   - whitelist: listed names get fake-ips, so the entries would do the
 //     opposite of what they are for. They are removed (tailnet names then get
 //     real answers unless another whitelist entry covers them).
-func fixFakeIPFilterMode(root *yaml.Node, domains []string) ([]string, error) {
+func fixFakeIPFilterMode(root *yaml.Node, domains, names []string) ([]string, error) {
 	dns := lookup(root, "dns")
 	filter := lookup(dns, "fake-ip-filter")
 	if filter == nil || filter.Kind != yaml.SequenceNode {
@@ -218,6 +269,9 @@ func fixFakeIPFilterMode(root *yaml.Node, domains []string) ([]string, error) {
 	for _, d := range domains {
 		ours["+."+d] = true
 	}
+	for _, n := range names {
+		ours[n] = true
+	}
 	kept := filter.Content[:0]
 	for _, it := range filter.Content {
 		if it.Kind == yaml.ScalarNode && ours[strings.TrimSpace(it.Value)] {
@@ -233,6 +287,9 @@ func fixFakeIPFilterMode(root *yaml.Node, domains []string) ([]string, error) {
 			head = append(head, newStr("DOMAIN-SUFFIX,"+d+",real-ip"))
 		}
 		head = append(head, newStr(`DOMAIN-REGEX,^[^.]+$,real-ip`))
+		for _, n := range names {
+			head = append(head, newStr("DOMAIN,"+n+",real-ip"))
+		}
 		filter.Content = append(head, filter.Content...)
 		return nil, nil
 	case "whitelist":

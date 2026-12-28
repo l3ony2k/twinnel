@@ -36,6 +36,7 @@ const (
 	// magicdns
 	ReasonMagicNoResolver = "magicdns/no-system-resolver"
 	ReasonMagicSystem     = "magicdns/system-wrong"
+	ReasonMagicSearch     = "magicdns/search-domain"
 	ReasonMagicMihomo     = "magicdns/mihomo-wrong"
 
 	// peer-short-names
@@ -146,6 +147,7 @@ var fixCatalog = map[string]FixSpec{
 
 	ReasonMagicNoResolver: {Kind: FixManual, Open: OpenNetworkSettings},
 	ReasonMagicSystem:     {Kind: FixAuto, Action: FixCoexist},
+	ReasonMagicSearch:     {Kind: FixAuto, Action: FixCoexist},
 	ReasonMagicMihomo:     {Kind: FixAuto, Action: FixCoexist},
 
 	ReasonNamesNone:     {Kind: FixAuto, Action: FixCoexist},
