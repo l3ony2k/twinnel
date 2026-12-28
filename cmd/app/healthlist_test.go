@@ -143,3 +143,46 @@ func TestEveryCheckHasAnArea(t *testing.T) {
 		}
 	}
 }
+
+// A warning can be ignored from its row, and brought back from the end of
+// the page; a severe failure offers no such button.
+func TestHealthIgnore(t *testing.T) {
+	defer i18n.Set("zh")
+	i18n.Set("zh")
+	usePlat(t, "darwin")
+	T := i18n.T
+	a, snap := layoutApp(t)
+	raw := *snap.Health.Report
+	raw.Checks = []health.CheckReport{
+		{ID: "controller-security", Title: "ctl", Result: health.Result{Status: health.StatusWarn, Summary: "s", Reasons: []string{health.ReasonCtlNoSecret}}},
+		okCheck("a")}
+	tr := ui.NewTester(func(c *ui.Context) {
+		s := snap
+		s.Health.Report = health.Ignore(&raw, a.cfg.Ignored)
+		ui.Column(c).Fill().Children(func() { a.healthPage(c, s) })
+	}, 1000, 1400)
+	click := func(s string) {
+		t.Helper()
+		if err := tr.Click(s); err != nil {
+			t.Fatal(err)
+		}
+		tr.Advance(time.Second)
+		tr.Frame()
+	}
+	tr.Frame()
+	click("ctl")
+	click(T.Ignore)
+	if len(a.cfg.Ignored) != 1 || tr.HasText(T.HealthProblems) || !tr.HasText(T.HealthIgnored) {
+		t.Fatalf("ignored %v: %q", a.cfg.Ignored, tr.Texts())
+	}
+	click(T.HealthIgnored)
+	click(T.Unignore)
+	if len(a.cfg.Ignored) != 0 || !tr.HasText(T.HealthProblems) || tr.HasText(T.HealthIgnored) {
+		t.Fatalf("brought back %v: %q", a.cfg.Ignored, tr.Texts())
+	}
+	raw.Checks[0].Status, raw.Checks[0].Reasons = health.StatusFail, []string{health.ReasonCtlExposed}
+	tr.Frame()
+	if !tr.HasText(T.HealthDetails) || tr.HasText(T.Ignore) {
+		t.Errorf("severe failure: %q", tr.Texts())
+	}
+}

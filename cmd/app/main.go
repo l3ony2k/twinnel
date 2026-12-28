@@ -340,6 +340,7 @@ func (a *app) start() {
 		WritesAllowed: a.cfg.AllowWrites,
 
 		ExitNodeAccepted: a.cfg.ExitNodeAccepted,
+		Ignored:          a.cfg.Ignored,
 		Processes:        a.probes.processes,
 	})
 	a.egressProbe = newEgressProbe(a.probes, cc)

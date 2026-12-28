@@ -30,6 +30,7 @@ type CheckReport struct {
 	// whose accepted cause broke this one.
 	Was      Status `json:"was,omitempty"`
 	CausedBy string `json:"causedBy,omitempty"`
+	Ignored  bool   `json:"ignored,omitempty"` // set by Ignore
 	// Controller is the mihomo controller the check's evidence came from
 	// (when it read the running mihomo), worded in the report's language:
 	// "127.0.0.1:9090（Twinnel）", "127.0.0.1:9090（Clash Party）".

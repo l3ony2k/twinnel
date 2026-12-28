@@ -114,6 +114,55 @@ func (a *app) healthAreaRow(c *ui.Context, g area, crs []health.CheckReport, s s
 	})
 }
 
+// healthIgnoredRow is what the user ignored, folded at the end of the
+// page: health checks and the overview's reasons, each with the way back.
+func (a *app) healthIgnoredRow(c *ui.Context, crs []health.CheckReport, s status.Snapshot) {
+	n := len(crs) + len(s.IgnoredReasons)
+	if n == 0 {
+		return
+	}
+	t := c.Theme()
+	T := i18n.T
+	open := a.healthOpen["ignored"]
+	row := func(key, title, tip string, keys []string) {
+		ui.Row(c.Key(key)).Gap(10).AlignItems(ui.Center).PaddingY(4).Children(func() {
+			ui.Text(c, title).SingleLine().Shrink(1).Tooltip(tip)
+			ui.Spacer(c)
+			if pushButton(c.Key("back"), T.Unignore).Shrink(0).Clicked() {
+				a.setIgnored(keys, false)
+			}
+		})
+	}
+	ui.Column(c).PaddingY(listRowPadY).Gap(4).Clip().Transition(expandFor(open)).Children(func() {
+		count := i18n.F(T.HealthIgnoredN, n)
+		head := ui.Row(c.Key("head")).Gap(10).AlignItems(ui.Center).MinHeight(24).
+			Focusable().Role(ui.RoleDisclosure).Expanded(open).Label(T.HealthIgnored + T.LabelSep + count)
+		head.Children(func() {
+			ui.Icon(c, iconSkip).FontSize(iconNav).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+			ui.Text(c, T.HealthIgnored).FontWeight(healthRowWeight()).SingleLine().Shrink(1)
+			ui.Spacer(c)
+			num(small(c, count)).SingleLine().Shrink(0)
+			disclosure(c, open).Shrink(0)
+		})
+		if head.Clicked() {
+			a.healthOpen["ignored"] = !open
+		}
+		if open {
+			ui.Column(c).MarginStart(healthIndent).Children(func() {
+				for _, cr := range crs {
+					// Every key it may be under: ignored failing, now a warning.
+					warn, fail := cr, cr
+					warn.Was, fail.Was = health.StatusWarn, health.StatusFail
+					row("check:"+cr.ID, cr.Title, cr.Summary, append(health.IgnoreKeys(warn), health.IgnoreKeys(fail)...))
+				}
+				for _, r := range s.IgnoredReasons {
+					row(r.Key, r.Text, r.Text, []string{r.Key})
+				}
+			})
+		}
+	})
+}
+
 // checkMenu is a check row's context menu.
 func (a *app) checkMenu(c *ui.Context, row ui.Element, cr health.CheckReport) {
 	T := i18n.T
@@ -123,6 +172,9 @@ func (a *app) checkMenu(c *ui.Context, row ui.Element, cr health.CheckReport) {
 		}
 		if f := cr.Fix; f != nil && f.Command != "" && m.Item(T.CopyCmd).Chosen() {
 			copyText(c, f.Command)
+		}
+		if health.CanIgnore(cr) && m.Item(T.Ignore).Chosen() {
+			a.setIgnored(health.IgnoreKeys(cr), true)
 		}
 	})
 }
@@ -203,6 +255,13 @@ func (a *app) healthProblemRow(c *ui.Context, cr health.CheckReport, s status.Sn
 				a.egressControls(c, cr, s)
 			}
 			a.healthDetails(c, cr, len(fixes) > 0)
+			if health.CanIgnore(cr) {
+				ui.Row(c).Children(func() {
+					if pushButton(c.Key("ignore"), T.Ignore).Clicked() {
+						a.setIgnored(health.IgnoreKeys(cr), true)
+					}
+				})
+			}
 		})
 	})
 }

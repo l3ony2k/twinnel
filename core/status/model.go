@@ -5,9 +5,10 @@ package status
 
 import (
 	"fmt"
-	"github.com/l3ony2k/twinnel/core/foreign"
+	"slices"
 	"time"
 
+	"github.com/l3ony2k/twinnel/core/foreign"
 	"github.com/l3ony2k/twinnel/core/health"
 	"github.com/l3ony2k/twinnel/core/i18n"
 	"github.com/l3ony2k/twinnel/core/mihomo"
@@ -144,6 +145,10 @@ type Snapshot struct {
 	// AcceptedExitNode is the exit node the user accepted using while
 	// mihomo's TUN is on (Config.ExitNodeAccepted).
 	AcceptedExitNode string
+	// Ignored are the problems the user ignored (Config.Ignored);
+	// IgnoredReasons the reasons Evaluate left out for that.
+	Ignored        []string
+	IgnoredReasons []Reason
 }
 
 // Reason explains a level other than OK.
@@ -160,6 +165,9 @@ type Reason struct {
 	// Raw is the error behind a reason as the system said it (English),
 	// for a secondary line and 复制; Text says it in the UI language.
 	Raw string
+	// Key is what is remembered when the user ignores the reason; "" when
+	// it cannot be ignored.
+	Key string
 }
 
 // Reason codes.
@@ -341,6 +349,20 @@ func Evaluate(s *Snapshot) {
 	t := i18n.Cur()
 	var rs []Reason
 	add := func(l Level, code, text string) { rs = append(rs, Reason{Level: l, Text: text, Code: code}) }
+	// note adds a warning about how things are set up, which the user may
+	// want that way: it can be ignored. what tells apart two with one code.
+	s.IgnoredReasons = nil
+	note := func(code, what, text string) {
+		r := Reason{Level: LevelWarn, Text: text, Code: code, Key: "state:" + code}
+		if what != "" {
+			r.Key += ":" + what
+		}
+		if slices.Contains(s.Ignored, r.Key) {
+			s.IgnoredReasons = append(s.IgnoredReasons, r)
+			return
+		}
+		rs = append(rs, r)
+	}
 	// down says "can't reach X" in the UI language, with the reason in
 	// words when Twinnel knows it; the system's own text goes in Raw.
 	down := func(code, head, err string) {
@@ -361,7 +383,7 @@ func Evaluate(s *Snapshot) {
 		down(ReasonMihomoDown, t.ReasonMihomoDown, m.Err)
 	case m.Reachable:
 		if !m.Config.Tun.Enable {
-			add(LevelWarn, ReasonTunOff, t.ReasonTunOff)
+			note(ReasonTunOff, "", t.ReasonTunOff)
 		}
 		if p := m.Primary; p != nil && p.Tested && p.Delay <= 0 && !p.Builtin {
 			add(LevelWarn, ReasonPrimaryDead, fmt.Sprintf(t.ReasonPrimaryDead, p.Name))
@@ -374,7 +396,7 @@ func Evaluate(s *Snapshot) {
 	st := ts.State
 	switch {
 	case !ts.Reachable && ts.Install.Kind == tailscale.InstallUnknown && ts.Err != "":
-		add(LevelWarn, ReasonTSNotInstalled, t.ReasonTSNotInstalled)
+		note(ReasonTSNotInstalled, "", t.ReasonTSNotInstalled)
 	case !ts.Reachable && ts.Err != "":
 		down(ReasonTSDown, t.ReasonTSDown, ts.Err)
 	case ts.Reachable:
@@ -382,7 +404,7 @@ func Evaluate(s *Snapshot) {
 		case "NeedsLogin", "NeedsMachineAuth":
 			add(LevelError, ReasonTSNeedsLogin, t.ReasonTSNeedsLogin)
 		case "Stopped":
-			add(LevelWarn, ReasonTSStopped, t.ReasonTSStopped)
+			note(ReasonTSStopped, "", t.ReasonTSStopped)
 		}
 		// An exit node the user accepted is a state, not a problem
 		// (the overview shows it on a neutral row).
@@ -391,14 +413,14 @@ func Evaluate(s *Snapshot) {
 		}
 		// Expired, the node needs a login: that reason says it.
 		if st.Running() && st.KeyExpiry != nil && st.KeyExpiresWithin(s.Time, KeyExpiryWarning) {
-			add(LevelWarn, ReasonTSKeyExpiry, fmt.Sprintf(t.ReasonTSKeyExpiry, Until(s.Time, *st.KeyExpiry)))
+			note(ReasonTSKeyExpiry, st.KeyExpiry.UTC().Format("2006-01-02"), fmt.Sprintf(t.ReasonTSKeyExpiry, Until(s.Time, *st.KeyExpiry)))
 		}
 		for _, h := range st.Health {
-			add(LevelWarn, ReasonTSHealth, fmt.Sprintf(t.ReasonTSHealth, h))
+			note(ReasonTSHealth, h, fmt.Sprintf(t.ReasonTSHealth, h))
 		}
 	}
 	if ts.Install.UsesSystemVPN {
-		add(LevelWarn, ReasonTSSystemVPN, t.ReasonTSSystemVPN)
+		note(ReasonTSSystemVPN, "", t.ReasonTSSystemVPN)
 	}
 	// The health checks overlap the reasons above (mihomo down fails some of
 	// them too), but they also see what the snapshot cannot: routes, DNS,

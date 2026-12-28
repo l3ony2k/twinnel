@@ -131,7 +131,7 @@ func (a *app) healthPage(c *ui.Context, s status.Snapshot) {
 	rep := h.Report
 	demote := healthDemoted(s)
 	a.healthSummary(c, s)
-	var problems, accepted, caused, rest []health.CheckReport
+	var problems, accepted, caused, ignored, rest []health.CheckReport
 	for _, cr := range rep.Checks {
 		if egressOff(cr) && a.egress.result != nil {
 			cr = *a.egress.result // the in-process test stands in for 未开启 (no helper)
@@ -139,6 +139,8 @@ func (a *app) healthPage(c *ui.Context, s status.Snapshot) {
 		switch {
 		case problemCheck(cr):
 			problems = append(problems, cr)
+		case cr.Ignored:
+			ignored = append(ignored, cr)
 		case cr.Status == health.StatusAccepted && cr.CausedBy != "":
 			caused = append(caused, cr)
 		case cr.Status == health.StatusAccepted:
@@ -184,7 +186,7 @@ func (a *app) healthPage(c *ui.Context, s status.Snapshot) {
 			})
 		})
 	}
-	if len(rest) > 0 {
+	if len(rest)+len(ignored)+len(s.IgnoredReasons) > 0 {
 		// "Other" only after something: alone, the group is all the checks.
 		listCard(c, listHead(c, nil, passedTitle(len(problems)+len(accepted)), nil), func() {
 			for _, g := range healthAreas() {
@@ -198,6 +200,7 @@ func (a *app) healthPage(c *ui.Context, s status.Snapshot) {
 					a.healthAreaRow(c.Key("area:"+g.id), g, in, s)
 				}
 			}
+			a.healthIgnoredRow(c.Key("ignored"), ignored, s)
 		})
 	}
 	a.fixSheet(c, s)

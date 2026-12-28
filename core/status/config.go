@@ -41,6 +41,9 @@ type Config struct {
 	// while mihomo's TUN is on: its conflict shows as accepted, not as a
 	// failure. Cleared when the exit node changes or turns off.
 	ExitNodeAccepted string `json:"exitNodeAccepted,omitempty"`
+	// Ignored are the problems the user does not want to hear about again
+	// (health.IgnoreKeys, Reason.Key).
+	Ignored []string `json:"ignored,omitempty"`
 	// Sidebar is the main window's sidebar: "" expanded, "icons" a rail
 	// of icons, "hidden"; SidebarWidth its expanded width in points, 0 for
 	// the default (the platform's, wider in some languages).

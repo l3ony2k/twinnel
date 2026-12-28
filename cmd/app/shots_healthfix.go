@@ -29,7 +29,7 @@ func (a *app) healthFixShots(save func(*mygo.Window, string)) {
 		a.shotSnap = func(s *status.Snapshot) {
 			s.Helper = status.Helper{State: status.HelperConnected, Status: &rpc.Status{HelperVersion: "0.1.0"}}
 			s.WritesAllowed = true
-			s.Health = status.Health{Report: shotFixReport(platform, fixed), Updated: time.Now().Add(-time.Minute)}
+			s.Health = status.Health{Report: health.Ignore(shotFixReport(platform, fixed), a.cfg.Ignored), Updated: time.Now().Add(-time.Minute)}
 			s.Loaded = true
 			status.Evaluate(s)
 		}
@@ -82,6 +82,17 @@ func (a *app) healthFixShots(save func(*mygo.Window, string)) {
 			})
 		}
 	}
+	step("healthfix-ignored", time.Second, func() {
+		a.toast = ""
+		a.fx = fixState{shotHelper: fake}
+		a.evidenceAll, a.healthOpen = nil, map[string]bool{"ignored": true}
+		a.showCheck("controller-security")
+		for _, cr := range shotFixReport(platform, false).Checks {
+			if cr.ID == "fake-ip-filter-mode" {
+				a.setIgnored(health.IgnoreKeys(cr), true)
+			}
+		}
+	})
 	platform, fixed = health.Darwin, false
 	step("healthfix-guided", 1200*time.Millisecond, func() {
 		a.fx = fixState{shotHelper: fake}

@@ -45,6 +45,7 @@ type Options struct {
 	// ExitNodeAccepted is the exit node the user accepted (Config); see
 	// SetExitNodeAccepted.
 	ExitNodeAccepted string
+	Ignored          []string // the problems the user ignored; see SetIgnored
 
 	// HealthInterval is how often the health checks run in the background
 	// (they also run at start and on demand, RunHealth). Default 10 min;
@@ -124,6 +125,7 @@ func NewMonitor(o Options) *Monitor {
 	}
 	m.snap.WritesAllowed = o.WritesAllowed
 	m.snap.AcceptedExitNode = o.ExitNodeAccepted
+	m.snap.Ignored = o.Ignored
 	m.snap.Tailscale.Install = o.Install
 	m.snap.Time = o.Now()
 	Evaluate(&m.snap)
@@ -226,7 +228,7 @@ func (m *Monitor) update(fn func(s *Snapshot)) {
 	m.mu.Lock()
 	fn(&m.snap)
 	if m.rawHealth != nil {
-		m.snap.Health.Report = health.Accept(m.rawHealth, m.snap.acceptedCauses()...)
+		m.snap.Health.Report = health.Ignore(health.Accept(m.rawHealth, m.snap.acceptedCauses()...), m.snap.Ignored)
 	}
 	m.snap.Time = m.o.Now()
 	m.snap.Loaded = m.mDone && m.tDone

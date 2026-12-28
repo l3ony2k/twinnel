@@ -22,6 +22,8 @@ type HealthFixStrings struct {
 	FixUndone                                                              string // toast
 	FixFailed                                                              string // toast title: the fix failed (%s: the check)
 	HealthDetails                                                          string // the check's own words and evidence, folded
+	Ignore, Unignore, HealthIgnored                                        string // stop a warning, bring it back, the ones stopped
+	HealthIgnoredN                                                         string // %d ignored problems
 	HealthAllGood                                                          string // the page's headline when nothing needs attention
 	HealthAreaTailnet, HealthAreaDNS, HealthAreaNetwork, HealthAreaPrivacy string
 	HealthAreaOK                                                           string // %d: checks that pass
@@ -58,6 +60,10 @@ var zhHealthFix = HealthFixStrings{
 	FixFailed:         "修复 %s 失败",
 	HealthDetails:     "技术细节",
 	HealthAllGood:     "一切正常",
+	Ignore:            "忽略",
+	Unignore:          "恢复提醒",
+	HealthIgnored:     "已忽略",
+	HealthIgnoredN:    "%d 项",
 	HealthAreaTailnet: "Tailscale 互联",
 	HealthAreaDNS:     "域名解析",
 	HealthAreaNetwork: "网络与代理",
@@ -91,6 +97,10 @@ var enHealthFix = HealthFixStrings{
 	FixFailed:         "Couldn't fix %s",
 	HealthDetails:     "Technical details",
 	HealthAllGood:     "Everything looks good",
+	Ignore:            "Ignore",
+	Unignore:          "Stop Ignoring",
+	HealthIgnored:     "Ignored",
+	HealthIgnoredN:    "%d",
 	HealthAreaTailnet: "Tailscale network",
 	HealthAreaDNS:     "Name resolution",
 	HealthAreaNetwork: "Network and proxy",

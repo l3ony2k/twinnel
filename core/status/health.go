@@ -55,6 +55,12 @@ func (m *Monitor) SetExitNodeAccepted(name string) {
 	m.update(func(s *Snapshot) { s.AcceptedExitNode = name })
 }
 
+// SetIgnored replaces the problems the user ignored and re-rates the
+// snapshot.
+func (m *Monitor) SetIgnored(keys []string) {
+	m.update(func(s *Snapshot) { s.Ignored = keys })
+}
+
 // Stale reports whether the last report is older than after at now.
 func (h Health) Stale(now time.Time, after time.Duration) bool {
 	return h.Report != nil && now.Sub(h.Report.Started) > after
