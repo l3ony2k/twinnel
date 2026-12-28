@@ -29,7 +29,7 @@ func (a *app) healthFixShots(save func(*mygo.Window, string)) {
 		a.shotSnap = func(s *status.Snapshot) {
 			s.Helper = status.Helper{State: status.HelperConnected, Status: &rpc.Status{HelperVersion: "0.1.0"}}
 			s.WritesAllowed = true
-			s.Health = status.Health{Report: shotFixReport(platform, fixed), Updated: time.Now().Add(-time.Minute)}
+			s.Health = status.Health{Report: health.Ignore(shotFixReport(platform, fixed), a.cfg.Ignored), Updated: time.Now().Add(-time.Minute)}
 			s.Loaded = true
 			status.Evaluate(s)
 		}
@@ -46,17 +46,22 @@ func (a *app) healthFixShots(save func(*mygo.Window, string)) {
 		platform, fixed = p, false
 		step("healthfix-"+p+"-problems", time.Second, func() {
 			a.toast, a.toastErr = "", ""
-			a.healthOpen = map[string]bool{}
+			a.healthOpen, a.evidenceAll = map[string]bool{}, nil
 			a.fx = fixState{shotHelper: fake}
 			a.openPage(pageHealth)
 		})
 		step("healthfix-"+p+"-why", 600*time.Millisecond, func() {
-			a.fx.why = map[string]bool{"vpn-conflict|" + health.ReasonVPNOther: true}
+			a.showCheck("vpn-conflict")
 		})
-		// The preview of the system DNS fix (manual on Linux: no sheet).
-		if p != health.Linux {
+		step("healthfix-"+p+"-details", 600*time.Millisecond, func() {
+			a.evidenceAll = map[string]bool{"vpn-conflict": true}
+			a.healthOpen["area:"+areaTailnet] = true
+		})
+		// The preview of the system DNS fix: manual on Linux (no sheet),
+		// and the same picture on Windows.
+		if p == health.Darwin {
 			step("healthfix-"+p+"-preview", 1200*time.Millisecond, func() {
-				a.fx.why = nil
+				a.healthOpen = map[string]bool{}
 				if st := a.pageScroll[pageHealth]; st != nil {
 					st.Y = 0
 				}
@@ -73,10 +78,21 @@ func (a *app) healthFixShots(save func(*mygo.Window, string)) {
 				a.shotSnap(&s)
 				fixed = true
 				a.runFix(s)
-				a.healthOpen["system-dns"] = true
+				a.showCheck("system-dns")
 			})
 		}
 	}
+	step("healthfix-ignored", time.Second, func() {
+		a.toast = ""
+		a.fx = fixState{shotHelper: fake}
+		a.evidenceAll, a.healthOpen = nil, map[string]bool{"ignored": true}
+		a.showCheck("controller-security")
+		for _, cr := range shotFixReport(platform, false).Checks {
+			if cr.ID == "fake-ip-filter-mode" {
+				a.setIgnored(health.IgnoreKeys(cr), true)
+			}
+		}
+	})
 	platform, fixed = health.Darwin, false
 	step("healthfix-guided", 1200*time.Millisecond, func() {
 		a.fx = fixState{shotHelper: fake}

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/l3ony2k/twinnel/core/health"
+	"github.com/l3ony2k/twinnel/core/takeover"
 )
 
 func fixture(t *testing.T, name string) []byte {
@@ -175,6 +176,37 @@ func TestScanUnits(t *testing.T) {
 	}
 	if kindOf("/home/u/.config/systemd/user") != "systemd-user" {
 		t.Error("user unit kind")
+	}
+}
+
+// A drop-in (systemctl edit) changes the command line, and the running unit
+// comes before one a package merely brought.
+func TestServicesDropInsAndActive(t *testing.T) {
+	dir := t.TempDir()
+	etc, lib := filepath.Join(dir, "etc"), filepath.Join(dir, "lib")
+	write := func(p, s string) {
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(lib, "clash.service"), "[Service]\nExecStart=/usr/bin/clash -d /etc/clash\n")
+	write(filepath.Join(lib, "mihomo.service"), "[Service]\nUser=mihomo\nExecStart=/usr/bin/mihomo -d /etc/mihomo\n")
+	write(filepath.Join(lib, "mihomo.service.d", "10-dir.conf"), "[Service]\nExecStart=\nExecStart=/usr/bin/mihomo -d /hidden\n")
+	write(filepath.Join(etc, "mihomo.service.d", "10-dir.conf"), "[Service]\nExecStart=\nExecStart=/usr/bin/mihomo -d /srv/mihomo\n")
+	p := &Probe{UnitDirs: []string{etc, lib}, Run: func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if args[len(args)-1] == "mihomo.service" {
+			return []byte("active\n"), nil
+		}
+		return []byte("inactive\n"), errors.New("exit status 3")
+	}}
+	svcs, err := p.Services(context.Background())
+	if err != nil || len(svcs) != 2 {
+		t.Fatalf("%+v %v", svcs, err)
+	}
+	m := takeover.MihomoService(svcs)
+	if m.Label != "mihomo" || m.User != "mihomo" || strings.Join(m.Program, " ") != "/usr/bin/mihomo -d /srv/mihomo" {
+		t.Fatalf("%+v", m)
 	}
 }
 

@@ -345,3 +345,26 @@ func TestTailscaleCoexistMagicDNSOff(t *testing.T) {
 		}
 	}
 }
+
+// Only the devices' names under a network's search domain skip fake-ip, in
+// the filter's own mode.
+func TestCoexistSearchDomains(t *testing.T) {
+	info := TailnetInfo{MagicDNSSuffix: "tn.ts.net", PeerShortNames: []string{"nas"},
+		SearchDomains: []string{"Office.", "office", "tn.ts.net", "bad_name.x", "", "+.evil", "corp.example"}}
+	if got := strings.Join(SearchNames(info), " "); got != "nas.office nas.corp.example" {
+		t.Fatalf("names: %q", got)
+	}
+	l, err := TailscaleCoexistLayer(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for mode, want := range map[string]string{"blacklist": "- nas.office", "rule": "DOMAIN,nas.office,real-ip"} {
+		r, err := ComposeReport([]byte("dns:\n  enhanced-mode: fake-ip\n  fake-ip-filter-mode: "+mode+"\n"), []Layer{l})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(r.Config), want) {
+			t.Errorf("%s: no %q in\n%s", mode, want, r.Config)
+		}
+	}
+}

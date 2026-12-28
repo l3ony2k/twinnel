@@ -48,17 +48,26 @@ type texts struct {
 	titleEgress         string
 
 	// tailnet-resolver-binding
-	msgBindNone      string
-	msgBindOK        string
-	msgBindHostsOnly string
-	msgBindMissing   string
-	msgBindStale     string
-	msgBindNoQuad    string
-	evBindIface      string
-	evBindResolver   string
-	evBindHosts      string
-	evBindCurrent    string
-	fixBind          string
+	msgBindNone         string
+	msgBindOK           string
+	msgBindHostsOnly    string
+	msgExcludeNotNeeded string
+	evNotExcluded       string
+	evRangeUnused       string
+	msgBindWorks        string
+	msgDNSCaught        string
+	msgDNSTUNOff        string
+	evDNSReaches        string
+	evDNSMisses         string
+	evVPNBeside         string
+	msgBindMissing      string
+	msgBindStale        string
+	msgBindNoQuad       string
+	evBindIface         string
+	evBindResolver      string
+	evBindHosts         string
+	evBindCurrent       string
+	fixBind             string
 
 	// fake-ip-filter-mode
 	msgFakeIPNotUsed  string
@@ -252,17 +261,26 @@ var zhTexts = texts{
 	titleEgress:         "出口 IP 实测",
 
 	// tailnet-resolver-binding
-	msgBindNone:      "mihomo 没有把自己的连接绑定到物理接口，发往 100.100.100.100 的查询能进 Tailscale",
-	msgBindOK:        "tailnet 解析器都带 #%s，查询走 Tailscale 接口",
-	msgBindHostsOnly: "tailnet 解析器没带 #接口，但有设备 hosts：正向解析不受影响，反向解析和 hosts 之外的名字可能超时",
-	msgBindMissing:   "mihomo 绑定了物理接口，tailnet 解析器却没带 #接口，也没有设备 hosts：tailnet 名字的查询会发到路由器，超时",
-	msgBindStale:     "tailnet 解析器绑定的接口 %s 已不是 Tailscale 当前的接口 %s",
-	msgBindNoQuad:    "tailnet 名字没交给 100.100.100.100（见 MagicDNS 检查）",
-	evBindIface:      "绑定物理接口：%s",
-	evBindResolver:   "nameserver-policy %s → %s",
-	evBindHosts:      "hosts 里的设备名：%d 个",
-	evBindCurrent:    "Tailscale 当前接口：%s",
-	fixBind:          "重新生成「Tailscale 共存」覆写，让 tailnet 解析器写成 100.100.100.100#<Tailscale 接口>，并生成设备 hosts。tailscaled 重启后接口名会变，也需要重新生成。",
+	msgBindNone:         "mihomo 没有把自己的连接绑定到物理接口，发往 100.100.100.100 的查询能进 Tailscale",
+	msgBindOK:           "tailnet 解析器都带 #%s，查询走 Tailscale 接口",
+	msgExcludeNotNeeded: "tailnet 流量走 Tailscale，不需要排除",
+	evNotExcluded:       "%s 没写进排除网段，不影响：%s",
+	evRangeUnused:       "这台设备没有这个网段的地址",
+	msgBindWorks:        "经 mihomo 能查到 tailnet 名字",
+	msgDNSCaught:        "系统的 DNS 查询由 mihomo 接管",
+	msgDNSTUNOff:        "TUN 关着，系统 DNS 不需要经过 mihomo",
+	evDNSReaches:        "实测：系统查 %s，由 mihomo 应答",
+	evDNSMisses:         "实测：系统查 %s，没有经过 mihomo",
+	evVPNBeside:         "已连接，没有占用默认路由",
+	msgBindHostsOnly:    "tailnet 解析器没带 #接口，但有设备 hosts：正向解析不受影响，反向解析和 hosts 之外的名字可能超时",
+	msgBindMissing:      "mihomo 绑定了物理接口，tailnet 解析器却没带 #接口，也没有设备 hosts：tailnet 名字的查询会发到路由器，超时",
+	msgBindStale:        "tailnet 解析器绑定的接口 %s 已不是 Tailscale 当前的接口 %s",
+	msgBindNoQuad:       "tailnet 名字没交给 100.100.100.100（见 MagicDNS 检查）",
+	evBindIface:         "绑定物理接口：%s",
+	evBindResolver:      "nameserver-policy %s → %s",
+	evBindHosts:         "hosts 里的设备名：%d 个",
+	evBindCurrent:       "Tailscale 当前接口：%s",
+	fixBind:             "重新生成「Tailscale 共存」覆写，让 tailnet 解析器写成 100.100.100.100#<Tailscale 接口>，并生成设备 hosts。tailscaled 重启后接口名会变，也需要重新生成。",
 
 	// fake-ip-filter-mode
 	msgFakeIPNotUsed:  "没有使用 fake-ip",
@@ -397,7 +415,7 @@ var zhTexts = texts{
 
 	// leak-guard
 	msgNoSensitive:  "没有配置敏感策略组",
-	msgLeakOK:       "敏感策略组（%s）都不会走 DIRECT",
+	msgLeakOK:       "敏感策略组（%s）都走代理",
 	msgLeakMode:     "mihomo 处于 %s 模式，规则和策略组不生效",
 	msgLeakNoGroup:  "找不到策略组 %s",
 	msgLeakSelected: "%s 当前出口是 DIRECT",

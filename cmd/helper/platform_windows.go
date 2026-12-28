@@ -158,6 +158,7 @@ func setupPlatform(e *engine.Engine, o *options) func(ctx context.Context) {
 	switch o.tailnetIface {
 	case "", "auto":
 		e.TailnetInterface = tailnetInterface
+		e.SearchDomains = searchDomains(func() health.Env { return windows.New(windows.Options{}) })
 	case "none":
 	default:
 		name := o.tailnetIface

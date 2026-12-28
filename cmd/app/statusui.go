@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -88,6 +89,27 @@ func (a *app) setExitNodeAccepted(name string) {
 	if a.mon != nil {
 		mon := a.mon
 		go mon.SetExitNodeAccepted(name)
+	}
+}
+
+// setIgnored ignores the problems keys stand for (health.IgnoreKeys,
+// status.Reason.Key), or brings them back. Main thread.
+func (a *app) setIgnored(keys []string, on bool) {
+	cfg := a.cfg
+	cfg.Ignored = slices.DeleteFunc(slices.Clone(a.cfg.Ignored), func(k string) bool { return slices.Contains(keys, k) })
+	if on {
+		cfg.Ignored = append(cfg.Ignored, keys...)
+	}
+	if a.cfgPath != "" && !a.shotMode {
+		if err := status.SaveConfig(a.cfgPath, cfg); err != nil {
+			a.toastErr = i18n.T.SaveFailed + err.Error()
+			return
+		}
+	}
+	a.cfg = cfg
+	if a.mon != nil {
+		mon, keys := a.mon, cfg.Ignored
+		go mon.SetIgnored(keys)
 	}
 }
 
@@ -465,6 +487,19 @@ func (a *app) bannerActs(s status.Snapshot) []bannerAct {
 	}
 	if has(status.ReasonMihomoDown) {
 		acts = append(acts, bannerAct{key: "recovery", label: T.Recovery, menu: func(m *ui.Menu) { a.recoveryItems(m, s) }})
+	}
+	var notes []status.Reason
+	for _, r := range s.Reasons {
+		if r.Key != "" {
+			notes = append(notes, r)
+		}
+	}
+	for _, r := range notes {
+		label := T.Ignore
+		if len(s.Reasons) > 1 { // say which
+			label = T.Ignore + T.LabelSep + r.Text
+		}
+		acts = append(acts, bannerAct{key: "ignore:" + r.Key, label: label, run: func() { a.setIgnored([]string{r.Key}, true) }})
 	}
 	return acts
 }

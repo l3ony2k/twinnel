@@ -71,7 +71,7 @@ func TestEgressRow(t *testing.T) {
 	s := status.Snapshot{Time: at.Add(time.Hour)}
 	s.Helper.State = status.HelperConnected
 	tr := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Padding(20, 20).Children(func() { a.healthCheckRow(c.Key("r"), got, s, false) })
+		ui.Column(c).Padding(20, 20).Children(func() { a.healthCheckRow(c.Key("r"), got, s) })
 	}, 800, 500)
 	for _, want := range []string{fmt.Sprintf(i18n.T.EgressTestedAt, "11:05"), i18n.T.EgressRetest, i18n.T.EgressPeriodic} {
 		if !tr.HasText(want) {
@@ -103,7 +103,7 @@ func TestEgressRowUnsupported(t *testing.T) {
 			t.Fatalf("exit tile shows an unsupported result: %+v", eg)
 		}
 		tr := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Padding(20, 20).Children(func() { a.healthCheckRow(c.Key("r"), cr, s, false) })
+			ui.Column(c).Padding(20, 20).Children(func() { a.healthCheckRow(c.Key("r"), cr, s) })
 		}, 800, 500)
 		if !tr.HasText(cr.Summary) {
 			t.Errorf("periodic=%v: no reason in %v", periodic, tr.Texts())

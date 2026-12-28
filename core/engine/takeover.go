@@ -43,6 +43,8 @@ type planState struct {
 	ConfirmHash string `json:"confirm_hash"`
 	BasePath    string `json:"base_path"`
 	BaseSHA256  string `json:"base_sha256"`
+	// BaseSelf: the base is the live config's own data (takeover.SelfBase).
+	BaseSelf bool `json:"base_self,omitempty"`
 	// Profile whose URL adopt stores (only when exactly one was found).
 	Profile    *takeover.Profile `json:"profile,omitempty"`
 	AdoptedAt  time.Time         `json:"adopted_at,omitzero"`
@@ -52,6 +54,11 @@ type planState struct {
 	Impact *rpc.ReloadImpact `json:"impact,omitempty"`
 	// BinaryUnsafe: a non-root user can replace the adopted binary.
 	BinaryUnsafe bool `json:"binary_unsafe,omitempty"`
+}
+
+// base reads the plan's base.
+func (ps *planState) base() ([]byte, error) {
+	return takeover.Candidate{Path: ps.BasePath, Self: ps.BaseSelf}.BaseData()
 }
 
 func sha256Hex(b []byte) string {
@@ -138,7 +145,7 @@ func (e *Engine) TakeoverPlan(ctx context.Context, p rpc.TakeoverPlanParams) (rp
 			return rpc.TakeoverPlan{}, rpc.Errorf(rpc.CodeFailed, "%v", err)
 		}
 		want, _ := filepath.Abs(p.Base)
-		ok := false
+		ok := want == filepath.Clean(disc.Mihomo.Config) // its own base (Candidate.Self)
 		for _, c := range takeover.FindCandidates(disc.Mihomo.Config) {
 			if a, _ := filepath.Abs(c); a == want {
 				ok = true
@@ -193,8 +200,8 @@ func (e *Engine) TakeoverPlan(ctx context.Context, p rpc.TakeoverPlanParams) (rp
 	m := plan.Discovery.Mihomo
 	ps := &planState{PlanID: id, State: rpc.PlanReady, BinaryUnsafe: binaryUnsafe}
 	if plan.Base != nil {
-		ps.BasePath = plan.Base.Path
-		b, err := os.ReadFile(plan.Base.Path)
+		ps.BasePath, ps.BaseSelf = plan.Base.Path, plan.Base.Self
+		b, err := ps.base()
 		if err != nil {
 			return fail(err)
 		}
@@ -384,6 +391,27 @@ func (e *Engine) undoStore(u *storeUndo) error {
 	return errors.Join(errs...)
 }
 
+// adoptable: the store holds nothing that would change what the plan
+// composes. Overrides that are off may stay: an undone takeover leaves the
+// user's own that way, and they keep their place in the list.
+func adoptable(st *store.Settings, plan *takeover.Plan) error {
+	on := 0
+	for _, l := range st.Layers {
+		if l.Enabled {
+			on++
+		}
+		for _, pl := range plan.Layers {
+			if pl.ID == l.ID {
+				return rpc.ErrInvalid("the override %q has the name of one the takeover makes; remove it first", l.ID)
+			}
+		}
+	}
+	if on > 0 || len(st.Subscriptions) > 0 {
+		return rpc.ErrInvalid("adopt needs a helper without subscriptions or enabled layers (found %d and %d); remove them or turn them off first", len(st.Subscriptions), on)
+	}
+	return nil
+}
+
 // Adopt takes over the existing installation described by a plan:
 //
 //  1. check confirm_hash, re-discover, and refuse if the live config (or the
@@ -442,8 +470,8 @@ func (e *Engine) Adopt(ctx context.Context, p rpc.AdoptParams) (rpc.AdoptResult,
 	if err != nil {
 		return res, err
 	}
-	if len(st.Layers) > 0 || len(st.Subscriptions) > 0 {
-		return res, rpc.ErrInvalid("adopt needs a helper without subscriptions or layers (found %d and %d); remove them first", len(st.Subscriptions), len(st.Layers))
+	if err := adoptable(st, plan); err != nil {
+		return res, err
 	}
 
 	// ---- 1. the live setup still matches the plan ----
@@ -464,7 +492,7 @@ func (e *Engine) Adopt(ctx context.Context, p rpc.AdoptParams) (rpc.AdoptResult,
 	if sha256Hex(live) != plan.LiveHash {
 		return res, rpc.Errorf(rpc.CodeFailed, "live config changed since the plan was made; re-plan")
 	}
-	base, err := os.ReadFile(ps.BasePath)
+	base, err := ps.base()
 	if err != nil || sha256Hex(base) != ps.BaseSHA256 {
 		return res, rpc.Errorf(rpc.CodeFailed, "the plan's base %s changed or is gone; re-plan", ps.BasePath)
 	}
@@ -556,6 +584,7 @@ func (e *Engine) Adopt(ctx context.Context, p rpc.AdoptParams) (rpc.AdoptResult,
 		} else {
 			step("undo import", "ok", "settings, layers and subscription as before")
 		}
+		e.forgetApply()
 		res.RolledBack = ar != nil && ar.RolledBack
 		res.Error = "apply: " + aerr.Error()
 		return finish(rpc.PlanFailed)
@@ -693,7 +722,7 @@ func (e *Engine) importPlan(plan *takeover.Plan, ps *planState, disc *takeover.D
 			ID: AdoptedSubscriptionID, Name: subName, Active: true, IntervalMinutes: 0,
 			LastChange: now, Hash: store.Hash(base), Size: len(base),
 		})
-		st.Layers = append(st.Layers, layers...)
+		st.Layers = append(layers, st.Layers...) // the user's own, all off (adoptable)
 		st.Adopted = &store.Adoption{PlanID: ps.PlanID, At: now, LiveConfig: m.Config, Backup: backup}
 		return nil
 	})
@@ -808,13 +837,15 @@ func (e *Engine) restoreExact(ctx context.Context, path string, data []byte, mod
 	if err := writeConfined(cd, name, data, mode, oldInfo); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
+	// Recorded once the file is back, whatever the reload does.
+	e.forgetApply()
+	if _, err := e.Store.AddHistoryMeta(store.HistoryRollback, meta, stripSecretBytes(data), e.now(), st.HistoryKeep); err != nil {
+		e.log().Warn("history", "err", err)
+	}
 	if verr == nil {
 		if err := e.reloadAndVerify(ctx, ctrl, path, force); err != nil {
 			return err
 		}
-	}
-	if _, err := e.Store.AddHistoryMeta(store.HistoryRollback, meta, stripSecretBytes(data), e.now(), st.HistoryKeep); err != nil {
-		e.log().Warn("history", "err", err)
 	}
 	e.triggerHealth("rollback")
 	return nil

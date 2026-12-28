@@ -84,6 +84,7 @@ var reasonCases = map[string]reasonCase{
 	ReasonExcludeMissing: {TUNExclude{}, func() Env {
 		e := healthyEnv()
 		e.rt.Configs.TUN.RouteExcludeAddress = []string{"192.168.0.0/16"}
+		e.routes["100.100.100.100"] = RouteLookup{Interface: "utun5"}
 		return e
 	}},
 	ReasonRulesGlobal: {TailscaleRules{}, func() Env {
@@ -101,11 +102,19 @@ var reasonCases = map[string]reasonCase{
 	ReasonMagicNoResolver: {MagicDNS{}, func() Env {
 		e := healthyEnv()
 		e.res = e.res[:1]
+		e.system["nas"] = DNSAnswer{Rcode: "NXDOMAIN"}
 		return e
 	}},
 	ReasonMagicSystem: {MagicDNS{}, func() Env {
 		e := healthyEnv()
 		e.system["server.tn.ts.net"] = DNSAnswer{Rcode: "NOERROR", Addrs: []netip.Addr{a("198.18.0.5")}}
+		return e
+	}},
+	ReasonMagicSearch: {MagicDNS{}, func() Env {
+		e := healthyEnv()
+		fake := DNSAnswer{Rcode: "NOERROR", Addrs: []netip.Addr{a("198.18.0.23")}}
+		e.res[0].SearchDomains = []string{"corp.example"}
+		e.system["nas"], e.mihomo["nas.corp.example"] = fake, fake
 		return e
 	}},
 	ReasonMagicMihomo: {MagicDNS{}, func() Env {
@@ -119,7 +128,7 @@ var reasonCases = map[string]reasonCase{
 	}},
 	ReasonNamesOutdated: {PeerNames{}, func() Env {
 		e := healthyEnv()
-		return withRules(e, append([]MihomoRule{{0, "DOMAIN", "oldbox", "DIRECT"}}, e.rt.Rules...))
+		return withRules(e, slices.DeleteFunc(slices.Clone(e.rt.Rules), func(r MihomoRule) bool { return r.Payload == "nas" }))
 	}},
 	ReasonBindStale: {ResolverBinding{}, func() Env {
 		e := bindEnv()
@@ -131,7 +140,11 @@ var reasonCases = map[string]reasonCase{
 		e.routes["100.100.100.100"] = RouteLookup{Interface: "utun11"}
 		return e
 	}},
-	ReasonBindMissing: {ResolverBinding{}, func() Env { return bindEnv() }},
+	ReasonBindMissing: {ResolverBinding{}, func() Env {
+		e := bindEnv()
+		delete(e.mihomo, "laptop.tn.ts.net")
+		return e
+	}},
 	ReasonFakeIPWildcard: {FakeIPMode{}, func() Env {
 		e := healthyEnv()
 		e.cfg.DNS.FakeIPFilter, e.cfg.DNS.FakeIPFilterMode = []string{"*"}, "whitelist"
@@ -151,11 +164,13 @@ var reasonCases = map[string]reasonCase{
 	ReasonVPNOther: {VPNConflict{}, func() Env {
 		e := healthyEnv()
 		e.vpns[0].Status = "Connected"
+		e.routes["1.1.1.1"] = RouteLookup{Interface: "utun3"}
 		return e
 	}},
 	ReasonVPNTailscale: {VPNConflict{}, func() Env {
 		e := healthyEnv()
 		e.vpns = append(e.vpns, VPN{Name: "Tailscale", BundleID: "io.tailscale.ipn.macsys", Status: "Connected"})
+		e.rt.Configs.TUN.Enable = false
 		return e
 	}},
 	ReasonVPNExitNode: {VPNConflict{}, func() Env {
@@ -175,7 +190,7 @@ var reasonCases = map[string]reasonCase{
 	}},
 	ReasonLeakMode: {LeakGuard{}, func() Env {
 		e := healthyEnv()
-		e.rt.Configs.Mode = "global"
+		e.rt.Configs.Mode = "direct"
 		return e
 	}},
 	ReasonLeakNoGroup: {LeakGuard{}, func() Env {
@@ -187,7 +202,7 @@ var reasonCases = map[string]reasonCase{
 		return setProxy(healthyEnv(), MihomoProxy{Name: "Google", Type: "Selector", Now: "DIRECT", All: []string{"PROXY", "DIRECT"}})
 	}},
 	ReasonLeakMayGo: {LeakGuard{}, func() Env {
-		return setProxy(healthyEnv(), MihomoProxy{Name: "Meta", Type: "Selector", Now: "node-a", All: []string{"node-a", "DIRECT"}})
+		return setProxy(healthyEnv(), MihomoProxy{Name: "Meta", Type: "URLTest", Now: "node-a", All: []string{"node-a", "DIRECT"}})
 	}},
 	ReasonEgressFailed: {LeakEgress{}, func() Env {
 		e := healthyEnv()

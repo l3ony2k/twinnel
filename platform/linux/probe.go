@@ -2,8 +2,10 @@ package linux
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -26,17 +28,22 @@ func UnitDirs(home string) []string {
 	return dirs
 }
 
+// KindUserUnit is the ServiceDef.Kind of a unit in a user's own systemd
+// instance, which the helper does not manage.
+const KindUserUnit = "systemd-user"
+
 func kindOf(dir string) string {
 	if strings.Contains(dir, filepath.Join("systemd", "user")) {
-		return "systemd-user"
+		return KindUserUnit
 	}
-	return "systemd"
+	return takeover.KindSystemd
 }
 
 // ScanUnits reads *.service files in dirs that mention mihomo, clash or
-// tailscale and returns them as takeover.ServiceDefs. Read-only; drop-ins
-// and templates (name@.service) are not resolved. A unit hidden by one of
-// the same name in an earlier directory is skipped, as systemd does.
+// tailscale and returns them as takeover.ServiceDefs, with their drop-ins
+// (name.service.d/*.conf) merged. Read-only; templates (name@.service) are
+// not resolved. A unit hidden by one of the same name in an earlier
+// directory is skipped, as systemd does.
 func ScanUnits(dirs []string, readFile func(string) ([]byte, error)) []takeover.ServiceDef {
 	if readFile == nil {
 		readFile = os.ReadFile
@@ -56,6 +63,7 @@ func ScanUnits(dirs []string, readFile func(string) ([]byte, error)) []takeover.
 			if err != nil {
 				continue
 			}
+			b = append(b, dropIns(dirs, name, kindOf(d), readFile)...)
 			s := strings.ToLower(string(b))
 			if !strings.Contains(s, "mihomo") && !strings.Contains(s, "clash") && !strings.Contains(s, "tailscale") {
 				continue
@@ -69,6 +77,32 @@ func ScanUnits(dirs []string, readFile func(string) ([]byte, error)) []takeover.
 				Label: strings.TrimSuffix(name, ".service"), Path: p, Kind: kindOf(d),
 				Program: argv, User: u.Get("Service", "User"),
 			})
+		}
+	}
+	return out
+}
+
+// dropIns returns the drop-ins of unit name in the order systemd applies
+// them (by file name, one in an earlier directory hiding its namesakes), to
+// be read after the unit file itself. Only directories of the unit's own
+// kind count: a user's drop-in does not change a system unit.
+func dropIns(dirs []string, name, kind string, readFile func(string) ([]byte, error)) []byte {
+	files := map[string]string{}
+	for _, d := range dirs {
+		if kindOf(d) != kind {
+			continue
+		}
+		paths, _ := filepath.Glob(filepath.Join(d, name+".d", "*.conf"))
+		for _, p := range paths {
+			if _, hidden := files[filepath.Base(p)]; !hidden {
+				files[filepath.Base(p)] = p
+			}
+		}
+	}
+	var out []byte
+	for _, n := range slices.Sorted(maps.Keys(files)) {
+		if b, err := readFile(files[n]); err == nil {
+			out = append(append(out, '\n'), b...)
 		}
 	}
 	return out
@@ -106,6 +140,11 @@ type Probe struct {
 	Stat     func(string) (os.FileInfo, error)
 	// TailscaleBin is the tailscale CLI. Default: discovered.
 	TailscaleBin string
+	// TailnetStatus, if set, replaces `tailscale status --json`
+	// (development: a saved status file).
+	TailnetStatus func(ctx context.Context) ([]byte, error)
+	// TailnetIface, if set, replaces the route lookup.
+	TailnetIface func(ctx context.Context) (string, error)
 }
 
 var _ takeover.Probe = (*Probe)(nil)
@@ -113,6 +152,11 @@ var _ takeover.Probe = (*Probe)(nil)
 // NewProbe returns a Probe for the current user.
 func NewProbe() *Probe {
 	home, _ := os.UserHomeDir()
+	return NewProbeFor(home)
+}
+
+// NewProbeFor returns a Probe for the user whose home is home.
+func NewProbeFor(home string) *Probe {
 	return &Probe{Home: home, UnitDirs: UnitDirs(home), Run: ExecRunner(10 * time.Second),
 		ReadFile: os.ReadFile, Stat: os.Stat}
 }
@@ -121,7 +165,31 @@ func (p *Probe) UserHome() string { return p.Home }
 
 // Services implements takeover.Probe.
 func (p *Probe) Services(ctx context.Context) ([]takeover.ServiceDef, error) {
-	return ScanUnits(p.UnitDirs, p.ReadFile), nil
+	svcs := ScanUnits(p.UnitDirs, p.ReadFile)
+	if len(svcs) < 2 || p.Run == nil {
+		return svcs, nil
+	}
+	// A package may bring a unit nobody enabled: the running ones first,
+	// so discovery picks the mihomo that is in use.
+	active := map[string]bool{}
+	for _, s := range svcs {
+		args := []string{"is-active", s.Label + ".service"}
+		if s.Kind == KindUserUnit {
+			args = append([]string{"--user"}, args...)
+		}
+		out, _ := p.Run(ctx, "systemctl", args...) // non-zero: not active
+		active[s.Path] = strings.TrimSpace(string(out)) == "active"
+	}
+	slices.SortStableFunc(svcs, func(a, b takeover.ServiceDef) int {
+		switch {
+		case active[a.Path] == active[b.Path]:
+			return 0
+		case active[a.Path]:
+			return -1
+		}
+		return 1
+	})
+	return svcs, nil
 }
 
 // MihomoVersion implements takeover.Probe (GET /version).
@@ -143,6 +211,9 @@ func (p *Probe) env() *Env {
 
 // TailscaleStatus implements takeover.Probe (`tailscale status --json`).
 func (p *Probe) TailscaleStatus(ctx context.Context) ([]byte, error) {
+	if p.TailnetStatus != nil {
+		return p.TailnetStatus(ctx)
+	}
 	e := p.env()
 	bin, err := e.tailscaleBin()
 	if err != nil {
@@ -158,6 +229,9 @@ func (p *Probe) TailscaleStatus(ctx context.Context) ([]byte, error) {
 // TailscaleInterface implements takeover.Probe: the device `ip route get
 // 100.100.100.100` picks (usually tailscale0).
 func (p *Probe) TailscaleInterface(ctx context.Context) (string, error) {
+	if p.TailnetIface != nil {
+		return p.TailnetIface(ctx)
+	}
 	r, err := p.env().RouteGet(ctx, "100.100.100.100")
 	return r.Interface, err
 }

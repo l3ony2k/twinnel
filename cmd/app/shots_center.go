@@ -9,7 +9,7 @@ import (
 
 // centerShots (TWINNEL_SHOTS_FLOW=center) captures pages at widths from a
 // small window to a full-screen wide display, with the sidebar expanded,
-// as icons and hidden: past pageMaxWidth the page column, and the
+// as icons and hidden: past plat.contentMax the page column, and the
 // toolbar's title and actions over it, sit in the middle of the pane.
 // Run with TWINNEL_LANG=zh|en and TWINNEL_THEME=light|dark.
 func (a *app) centerShots(save func(*mygo.Window, string)) {

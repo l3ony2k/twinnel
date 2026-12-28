@@ -110,7 +110,7 @@ type binTexts struct {
 
 var zhBin = binTexts{
 	title:     "程序文件完整",
-	none:      "这里不检查程序文件（由后台助手检查）",
+	none:      "没有需要检查的程序文件",
 	ok:        "Twinnel 安装的程序文件完好",
 	fine:      "完好",
 	denied:    "没有权限读取（不是不存在，可能完好）",
@@ -125,7 +125,7 @@ var zhBin = binTexts{
 
 var enBin = binTexts{
 	title:     "Program files intact",
-	none:      "Program files are checked by the helper, not here",
+	none:      "No program files to check",
 	ok:        "The programs Twinnel installed are intact",
 	fine:      "intact",
 	denied:    "access denied (not missing; may be fine)",

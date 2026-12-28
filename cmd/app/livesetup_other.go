@@ -1,6 +1,6 @@
-//go:build !darwin
+//go:build !darwin && !linux
 
 package main
 
-// probeLiveSetup: Linux and Windows come later; nothing is detected.
+// probeLiveSetup: Windows comes later; nothing is detected.
 func probeLiveSetup() liveSetup { return liveSetup{} }

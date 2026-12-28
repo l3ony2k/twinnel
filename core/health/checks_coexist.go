@@ -113,6 +113,8 @@ func (ResolverBinding) Run(ctx context.Context, env Env) Result {
 	case len(stale) > 0:
 		res.Status, res.Summary, res.Fix = StatusWarn, fmt.Sprintf(L.msgBindStale, staleIface, current), fix
 		res.because(ReasonBindStale)
+	case len(unbound) > 0 && hosts == 0 && mihomoResolvesSelf(ctx, env, ts):
+		res.Summary = L.msgBindWorks
 	case len(unbound) > 0 && hosts == 0:
 		res.Status, res.Summary, res.Fix = StatusWarn, L.msgBindMissing, fix
 		res.because(ReasonBindMissing)
@@ -122,6 +124,17 @@ func (ResolverBinding) Run(ctx context.Context, env Env) Result {
 		res.Summary = fmt.Sprintf(L.msgBindOK, current)
 	}
 	return res
+}
+
+// mihomoResolvesSelf: mihomo's DNS gives this device's MagicDNS name its
+// tailnet address, so its tailnet resolver is reached.
+func mihomoResolvesSelf(ctx context.Context, env Env, ts *TailscaleStatus) bool {
+	n := strings.TrimSuffix(ts.Self.DNSName, ".")
+	if n == "" {
+		return false
+	}
+	a, err := env.LookupMihomo(ctx, n)
+	return err == nil && anyTailnet(a.Addrs)
 }
 
 // tailnetPolicyKey reports whether a nameserver-policy key covers tailnet

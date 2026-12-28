@@ -43,7 +43,7 @@ type platformStyle struct {
 	titleBar      mygo.TitleBarStyle
 	sidebarMat    mygo.Vibrancy // material behind the sidebar; "" = opaque
 	sidebarWidth  float32
-	contentMax    float32 // widest a page's content grows
+	contentMax    float32 // widest a page's content grows, the same on every page
 	pagePadX      float32
 	pagePadTop    float32
 	groupRadius   float32 // grouped boxes (cards)
@@ -153,7 +153,7 @@ func platformFor(goos string) platformStyle {
 	case "linux":
 		return platformStyle{
 			titleBar: mygo.TitleBarHidden, titleBarHeight: 52, sidebarKey: ui.KeyF9, adwaita: true,
-			sidebarWidth: 220, contentMax: 900, pagePadX: 24, pagePadTop: 24,
+			sidebarWidth: 220, contentMax: 1080, pagePadX: 24, pagePadTop: 24,
 			groupRadius: 12, controlRadius: 6, innerRadius: 8, minWindowW: 480, rowMinHeight: 32, kvLineH: 32, commandBar: true,
 			bodySize: 14, smallSize: 12, calloutSize: 13, leadSize: 16, figureSize: 20, panelTextSize: 13, titleSize: 20, headingSize: 14,
 			titleWeight: 700, headingWeight: 700, panelPad: 16, panelWindow: true,

@@ -27,6 +27,8 @@ func TestResolverBinding(t *testing.T) {
 	want(t, c, healthyEnv(), StatusOK, "") // no binding
 
 	env := bindEnv()
+	want(t, c, env, StatusOK, zhTexts.msgBindWorks) // mihomo does reach it
+	delete(env.mihomo, "laptop.tn.ts.net")
 	want(t, c, env, StatusWarn, "没带 #接口")
 
 	env = bindEnv()
@@ -47,6 +49,7 @@ func TestResolverBinding(t *testing.T) {
 	env = bindEnv()
 	env.cfg.TUN.AutoDetectInterface = false
 	env.cfg.InterfaceName = "en0"
+	delete(env.mihomo, "laptop.tn.ts.net")
 	want(t, c, env, StatusWarn, "interface-name: en0")
 
 	env = bindEnv()

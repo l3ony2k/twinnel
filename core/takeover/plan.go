@@ -154,6 +154,10 @@ func BuildPlan(ctx context.Context, probe Probe, opt Options) (*Plan, error) {
 
 	// ---- base ----
 	paths := FindCandidates(p.Live)
+	self := opt.BasePath != "" && samePath(opt.BasePath, p.Live)
+	if self {
+		opt.BasePath = ""
+	}
 	if opt.BasePath != "" {
 		paths = append([]string{opt.BasePath}, removePath(paths, opt.BasePath)...)
 	}
@@ -172,8 +176,18 @@ func BuildPlan(ctx context.Context, probe Probe, opt Options) (*Plan, error) {
 			return nil, fmt.Errorf("base %s: %s", opt.BasePath, p.Candidates[0].Error)
 		}
 	}
-	if best < 0 {
-		return nil, errors.New("no subscription base found next to the live config; pass --base")
+	// Nothing next to the live config explains it: its own nodes, groups
+	// and rules are the base, so the takeover still reproduces it.
+	if opt.BasePath == "" && (self || best < 0 || !p.Candidates[best].Explains) {
+		c, err := selfCandidate(live, p.Live, liveData)
+		switch {
+		case err == nil:
+			c.Explicit = self
+			p.Candidates = append([]Candidate{c}, p.Candidates...)
+			best = 0
+		case best < 0:
+			return nil, fmt.Errorf("no subscription base found: %w", err)
+		}
 	}
 	p.Candidates[best].Chosen = true
 	b := p.Candidates[best]
@@ -181,7 +195,7 @@ func BuildPlan(ctx context.Context, probe Probe, opt Options) (*Plan, error) {
 	if !b.Explains {
 		p.Warnings = append(p.Warnings, "the chosen base does not fully explain the live config (proxies, groups or rule tail differ)")
 	}
-	baseData, err := config.ReadConfined(b.Path)
+	baseData, err := b.BaseData()
 	if err != nil {
 		return nil, err
 	}

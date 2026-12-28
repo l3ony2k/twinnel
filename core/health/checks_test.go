@@ -96,7 +96,7 @@ func healthyEnv() *fakeEnv {
 		{9, "MATCH", "", "PROXY"},
 	}
 	settings := DefaultSettings()
-	settings.Egress = true
+	settings.Egress, settings.GroupsGuessed = true, false
 	// Helper-only facts (checks_extra_test.go fakes the binary check).
 	settings.Binaries = []BinaryRef{{Name: "mihomo", Path: "/synthetic/kernels/mihomo/current/mihomo"}}
 	settings.Autostarts = func(context.Context) ([]autostart.Entry, error) { return nil, nil }
@@ -274,7 +274,17 @@ func TestTailnetRoute(t *testing.T) {
 func TestTUNExclude(t *testing.T) {
 	e := healthyEnv()
 	e.rt.Configs.TUN.RouteExcludeAddress = []string{"100.64.0.0/10"}
+	// Not in the list, but the traffic goes to Tailscale: fine.
+	want(t, TUNExclude{}, e, StatusOK, "utun9")
+	e.routes["fd7a:115c:a1e0::53"] = RouteLookup{Interface: "utun5"}
 	want(t, TUNExclude{}, e, StatusFail, "fd7a:115c:a1e0::/48")
+	// This device has no IPv6 tailnet address.
+	e.ts.TailscaleIPs = e.ts.TailscaleIPs[:1]
+	want(t, TUNExclude{}, e, StatusOK, zhTexts.evRangeUnused)
+	// Tailscale is not in use.
+	e.rt.Configs.TUN.RouteExcludeAddress = nil
+	e.ts.BackendState = "Stopped"
+	want(t, TUNExclude{}, e, StatusSkip, "")
 	e = healthyEnv()
 	e.rt.Configs.TUN.RouteExcludeAddress = []string{"100.0.0.0/8", "fc00::/7"}
 	want(t, TUNExclude{}, e, StatusOK, "fc00::/7")
@@ -285,6 +295,7 @@ func TestTUNExclude(t *testing.T) {
 	e = healthyEnv()
 	e.rtErr = errors.New("refused")
 	e.cfg.TUN.RouteExcludeAddress = nil
+	e.routes["100.100.100.100"] = RouteLookup{Interface: "utun5"}
 	want(t, TUNExclude{}, e, StatusFail, zhTexts.srcFile)
 }
 
@@ -322,7 +333,13 @@ func TestTailscaleRules(t *testing.T) {
 	// Global mode ignores the rules.
 	e = healthyEnv()
 	e.rt.Configs.Mode = "global"
-	want(t, TailscaleRules{}, e, StatusFail, "GLOBAL")
+	want(t, TailscaleRules{}, e, StatusWarn, "GLOBAL")
+
+	// No Tailscale, no rules needed for it.
+	e = healthyEnv()
+	e.rt.Rules = []MihomoRule{{0, "MATCH", "", "PROXY"}}
+	e.tsErr = errors.New("not installed")
+	want(t, TailscaleRules{}, e, StatusSkip, "")
 }
 
 func TestMagicDNS(t *testing.T) {
@@ -340,8 +357,22 @@ func TestMagicDNS(t *testing.T) {
 	want(t, MagicDNS{}, e, StatusFail, "nas")
 
 	e = healthyEnv()
+	// Tailscale's DNS off, the names arrive through mihomo: fine.
 	e.res = e.res[:1]
+	want(t, MagicDNS{}, e, StatusOK, "")
+	e.system["nas"] = DNSAnswer{Rcode: "NXDOMAIN"}
 	want(t, MagicDNS{}, e, StatusFail, "resolver")
+
+	// The network's search domain is the cause, with or without it.
+	e = healthyEnv()
+	e.res = e.res[:1]
+	fake := DNSAnswer{Rcode: "NOERROR", Addrs: []netip.Addr{a("198.18.0.9")}}
+	e.res[0].SearchDomains = []string{"corp.example"}
+	e.system["nas"], e.mihomo["nas.corp.example"] = fake, fake
+	r = want(t, MagicDNS{}, e, StatusFail, "nas")
+	if r.Fix.AutoFix != FixCoexist || strings.Contains(r.Summary, "resolver") {
+		t.Fatalf("%+v", r)
+	}
 
 	e = healthyEnv()
 	e.ts.MagicDNS = false
@@ -358,6 +389,48 @@ func TestPeerNames(t *testing.T) {
 	e = healthyEnv()
 	e.rt.Rules = e.rt.Rules[:4]
 	want(t, PeerNames{}, e, StatusWarn, zhTexts.msgNamesNone)
+	e.ts.MagicDNS = false
+	want(t, PeerNames{}, e, StatusSkip, "")
+
+	// A device that is gone leaves a harmless rule.
+	e = healthyEnv()
+	e.rt.Rules = append(e.rt.Rules, MihomoRule{10, "DOMAIN", "oldbox", "DIRECT"})
+	want(t, PeerNames{}, e, StatusOK, "oldbox")
+}
+
+// The system's DNS is judged by where a lookup ends up, not by which
+// server the connection names.
+func TestSystemDNSProof(t *testing.T) {
+	fake := DNSAnswer{Rcode: "NOERROR", Addrs: []netip.Addr{a("198.18.0.77")}}
+	real := DNSAnswer{Rcode: "NOERROR", Addrs: []netip.Addr{a("203.0.113.80")}}
+	router := func(ns string) *fakeEnv { // the Wi-Fi's DNS is the router
+		e := healthyEnv()
+		e.svcs[1].DNS = nil
+		e.res[0].Nameservers = []string{ns}
+		e.mihomo["www.gstatic.com"] = fake
+		return e
+	}
+	for _, ns := range []string{"192.0.2.1", "192.168.1.1"} { // the second is excluded from the TUN
+		e := router(ns)
+		e.system["www.gstatic.com"] = fake
+		want(t, SystemDNS{}, e, StatusOK, zhTexts.msgDNSCaught)
+		e.system["www.gstatic.com"] = real
+		if r := want(t, SystemDNS{}, e, StatusFail, "Wi-Fi"); r.Reasons[0] != ReasonDNSNotMihomo {
+			t.Errorf("%s: %v", ns, r.Reasons)
+		}
+	}
+	// Linux without a way to tell: the TUN's policy routing takes port 53.
+	e := router("192.0.2.1")
+	e.platform = Linux
+	e.cfg.DNS.EnhancedMode = "redir-host"
+	want(t, SystemDNS{}, e, StatusOK, zhTexts.msgDNSCaught)
+	// TUN off: nothing asks for the system's DNS to go through mihomo.
+	e = router("192.168.1.1")
+	e.rt.Configs.TUN.Enable = false
+	want(t, SystemDNS{}, e, StatusSkip, zhTexts.msgDNSTUNOff)
+	// A dead mihomo still counts when the DNS points at it.
+	e.svcs[1].DNS = []string{"127.0.0.1"}
+	want(t, SystemDNS{}, e, StatusOK, "")
 }
 
 func TestSystemDNS(t *testing.T) {
@@ -398,10 +471,14 @@ func TestSystemDNS(t *testing.T) {
 func TestVPNConflict(t *testing.T) {
 	e := healthyEnv()
 	e.vpns[0].Status = "Connected"
+	want(t, VPNConflict{}, e, StatusOK, "Some VPN") // mihomo keeps the default route
+	e.routes["1.1.1.1"] = RouteLookup{Interface: "utun3"}
 	want(t, VPNConflict{}, e, StatusFail, "Some VPN")
 
 	e = healthyEnv()
 	e.vpns = append(e.vpns, VPN{Name: "Tailscale", BundleID: "io.tailscale.ipn.macsys", Status: "Connected"})
+	want(t, VPNConflict{}, e, StatusOK, "Tailscale")
+	e.rt.Configs.TUN.Enable = false
 	want(t, VPNConflict{}, e, StatusWarn, "NetworkExtension")
 
 	e = healthyEnv()
@@ -432,20 +509,27 @@ func TestLeakGuard(t *testing.T) {
 
 	e = healthyEnv()
 	e.rt.Proxies["Meta"] = MihomoProxy{Name: "Meta", Type: "Selector", Now: "node-a", All: []string{"node-a", "DIRECT"}}
-	want(t, LeakGuard{}, e, StatusWarn, "Meta")
+	want(t, LeakGuard{}, e, StatusOK, "Meta → DIRECT") // only the user can pick it
 
 	e = healthyEnv()
 	e.rt.Proxies["Auto"] = MihomoProxy{Name: "Auto", Type: "Fallback", Now: "node-a", All: []string{"node-a", "DIRECT"}}
 	e.rt.Proxies["Meta"] = MihomoProxy{Name: "Meta", Type: "URLTest", Now: "Auto", All: []string{"Auto"}}
-	want(t, LeakGuard{}, e, StatusFail, "Meta → Auto → DIRECT")
+	want(t, LeakGuard{}, e, StatusWarn, "Meta → Auto → DIRECT")
 
 	e = healthyEnv()
 	e.settings.SensitiveGroups = []string{"Nope"}
 	want(t, LeakGuard{}, e, StatusWarn, "Nope")
+	e.settings.GroupsGuessed = true // nobody chose it
+	want(t, LeakGuard{}, e, StatusSkip, "")
 
 	e = healthyEnv()
 	e.rt.Configs.Mode = "global"
-	want(t, LeakGuard{}, e, StatusFail, "global")
+	e.rt.Proxies["GLOBAL"] = MihomoProxy{Name: "GLOBAL", Type: "Selector", Now: "node-a", All: []string{"node-a", "DIRECT"}}
+	want(t, LeakGuard{}, e, StatusOK, "node-a")
+	e.rt.Proxies["GLOBAL"] = MihomoProxy{Name: "GLOBAL", Type: "Selector", Now: "DIRECT", All: []string{"node-a", "DIRECT"}}
+	want(t, LeakGuard{}, e, StatusWarn, "global")
+	e.rt.Configs.Mode = "direct"
+	want(t, LeakGuard{}, e, StatusWarn, "direct")
 }
 
 func TestController(t *testing.T) {
@@ -456,11 +540,13 @@ func TestController(t *testing.T) {
 
 	e = healthyEnv()
 	e.cfg.ExternalController = "0.0.0.0:9090"
+	want(t, Controller{}, e, StatusWarn, "0.0.0.0") // behind its secret
+	e.cfg.SecretSet = false
 	want(t, Controller{}, e, StatusFail, "0.0.0.0")
 
 	e = healthyEnv()
 	e.cfg.ExternalController = ":9090"
-	want(t, Controller{}, e, StatusFail, "")
+	want(t, Controller{}, e, StatusWarn, "")
 
 	e = healthyEnv()
 	e.cfg.ExternalController = ""

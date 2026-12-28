@@ -339,6 +339,7 @@ func doctorOverrides(s *health.Settings, set map[string]bool, groups string, egr
 		if s.SensitiveGroups = splitList(groups); len(s.SensitiveGroups) == 0 {
 			return errors.New("--sensitive-groups: no group named")
 		}
+		s.GroupsGuessed = false
 	}
 	if set["egress"] {
 		s.Egress = egress

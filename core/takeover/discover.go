@@ -29,6 +29,13 @@ type ServiceDef struct {
 	User    string   `json:"user,omitempty"`
 }
 
+// Kinds of system services (ServiceDef.Kind) an administrator installed: a
+// root-owned definition of one is trusted to name its files.
+const (
+	KindLaunchDaemon = "launchd-daemon"
+	KindSystemd      = "systemd"
+)
+
 // Probe gives read-only access to the platform. The CLI provides a darwin
 // implementation; tests use fakes.
 type Probe interface {

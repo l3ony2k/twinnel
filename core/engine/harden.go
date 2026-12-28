@@ -108,6 +108,9 @@ func (e *Engine) hardenable(st *store.Settings) error {
 	if e.Services == nil {
 		return rpc.Errorf(rpc.CodeFailed, "no service manager on this platform")
 	}
+	if e.NoHarden {
+		return rpc.ErrInvalid("harden is not available on this system")
+	}
 	if !st.Mihomo.ServiceAdopted {
 		if st.Mihomo.Binary == "" && st.Mihomo.ConfigDirUID == nil {
 			return rpc.ErrInvalid("nothing to harden: mihomo already runs from the managed kernel and a root-owned config dir")

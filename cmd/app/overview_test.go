@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/l3ony2k/twinnel/core/i18n"
 	"github.com/l3ony2k/twinnel/core/mihomo"
 	"github.com/l3ony2k/twinnel/core/rpc"
@@ -105,8 +107,28 @@ func TestEventTime(t *testing.T) {
 	}
 }
 
-func TestPageMaxWidth(t *testing.T) {
-	if pageMaxWidth(pageOverview) <= plat.contentMax || pageMaxWidth(pageHealth) != plat.contentMax {
-		t.Errorf("overview %v, health %v", pageMaxWidth(pageOverview), pageMaxWidth(pageHealth))
+// Every page's column has the same edges: switching pages never moves them.
+func TestPagesShareOneWidth(t *testing.T) {
+	for _, goos := range []string{"darwin", "windows", "linux"} {
+		usePlat(t, goos)
+		a, _ := layoutApp(t)
+		a.hc = nil
+		tr := ui.NewTester(func(c *ui.Context) { a.mainView(c) }, 1900, 900)
+		tr.SetTitleBar(titleBarFor(goos))
+		var want ui.Rect
+		for _, p := range []string{pageOverview, pageHealth, pageSettings} {
+			old := a.page
+			a.page = p
+			a.pageChanged(old)
+			tr.Frame()
+			tr.Frame()
+			got := a.colBox
+			if p == pageOverview {
+				want = got
+			}
+			if got.X != want.X || got.W != want.W || got.W != plat.contentMax {
+				t.Errorf("%s %s: column at %v wide %v, overview %v wide %v", goos, p, got.X, got.W, want.X, want.W)
+			}
+		}
 	}
 }

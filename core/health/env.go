@@ -55,6 +55,8 @@ var ErrDNSTimeout = errors.New("DNS query timed out")
 type Settings struct {
 	// SensitiveGroups are mihomo proxy groups that must never go DIRECT.
 	SensitiveGroups []string `json:"sensitiveGroups,omitempty"`
+	// GroupsGuessed: SensitiveGroups are DefaultSettings', nobody chose them.
+	GroupsGuessed bool `json:"-"`
 	// AllowExitNode accepts a Tailscale exit node without failing.
 	AllowExitNode bool `json:"allowExitNode,omitempty"`
 	// Egress enables the opt-in egress test (leak-guard-egress): one HTTPS
@@ -155,7 +157,7 @@ var ErrNotSupported = errors.New("not supported on this platform")
 
 // DefaultSettings returns the defaults used when the user set nothing.
 func DefaultSettings() Settings {
-	return Settings{SensitiveGroups: []string{"Google", "Meta"}}
+	return Settings{SensitiveGroups: []string{"Google", "Meta"}, GroupsGuessed: true}
 }
 
 // ApplyUserChoices puts what the user chose in Twinnel (the helper's
@@ -166,7 +168,7 @@ func DefaultSettings() Settings {
 // same groups everywhere.
 func (s *Settings) ApplyUserChoices(leakGuard []string, egress bool) {
 	if len(leakGuard) > 0 {
-		s.SensitiveGroups = append([]string(nil), leakGuard...)
+		s.SensitiveGroups, s.GroupsGuessed = append([]string(nil), leakGuard...), false
 	}
 	s.Egress = egress
 }

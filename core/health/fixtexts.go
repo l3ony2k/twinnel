@@ -47,6 +47,8 @@ var zhFixTexts = map[string]FixText{
 		"Twinnel 不改 Tailscale 自己的设置。运行 sudo tailscale set --accept-dns=true；没有 systemd-resolved 的系统还需要它来接管 DNS。"},
 	ReasonMagicSystem: {"用 tailnet 设备名访问时，系统解析出的不是设备的地址。",
 		"重新生成「Tailscale 共存」覆写并应用：tailnet 名字直接交给 Tailscale 解析，不用 fake-ip。"},
+	ReasonMagicSearch: {"当前网络会在设备短名后面加上自己的域名，这样的名字得到了假地址。",
+		"重新生成「Tailscale 共存」覆写并应用：设备名加上这个域名后不再给假地址。"},
 	ReasonMagicMihomo: {"经 mihomo 解析 tailnet 设备名会得到假地址或没有结果。",
 		"重新生成「Tailscale 共存」覆写并应用：tailnet 名字交给 Tailscale 解析，并为设备写好 hosts。"},
 
@@ -129,6 +131,7 @@ var enFixTexts = map[string]FixText{
 	ReasonMagicNoResolver + "@" + Windows: {"The system does not ask Tailscale for tailnet names.", "Twinnel does not change Tailscale's own settings. In the Tailscale menu in the taskbar, check Use Tailscale DNS settings, or run tailscale set --accept-dns=true."},
 	ReasonMagicNoResolver + "@" + Linux:   {"The system does not ask Tailscale for tailnet names.", "Twinnel does not change Tailscale's own settings. Run sudo tailscale set --accept-dns=true; without systemd-resolved, Tailscale also needs to manage DNS."},
 	ReasonMagicSystem:                     {"Tailnet device names resolve to the wrong address on this computer.", "Regenerate the Tailscale coexistence override and apply it: tailnet names go to Tailscale, without fake-ip."},
+	ReasonMagicSearch:                     {"This network adds its own domain to device short names, and those names get a fake address.", "Regenerate the Tailscale coexistence override and apply it: device names with this domain no longer get a fake address."},
 	ReasonMagicMihomo:                     {"Through mihomo, tailnet device names get a fake address or no answer.", "Regenerate the Tailscale coexistence override and apply it: tailnet names go to Tailscale, and devices get hosts entries."},
 
 	ReasonNamesNone:     {"The rules have no tailnet short names yet, so short names go through the proxy.", "Regenerate the Tailscale coexistence override and apply it: it writes rules for the current devices."},

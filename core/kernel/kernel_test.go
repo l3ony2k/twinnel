@@ -439,7 +439,7 @@ func TestTailscaleCandidatesFor(t *testing.T) {
 		{"windows", none, `C:\Program Files\Tailscale\tailscale.exe`},
 		{"windows", pf, `E:\Programs\Tailscale\tailscale.exe`},
 		{"darwin", pf, "/opt/homebrew/bin/tailscale /usr/local/bin/tailscale /Applications/Tailscale.app/Contents/MacOS/Tailscale"},
-		{"linux", none, "/opt/homebrew/bin/tailscale /usr/local/bin/tailscale /Applications/Tailscale.app/Contents/MacOS/Tailscale"},
+		{"linux", none, "/usr/bin/tailscale /usr/local/bin/tailscale /usr/sbin/tailscale"},
 	} {
 		if got := strings.Join(TailscaleCandidatesFor(c.goos, c.getenv), " "); got != c.want {
 			t.Errorf("%s: %s, want %s", c.goos, got, c.want)

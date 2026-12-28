@@ -221,3 +221,17 @@ func TestWizardSmallFixes(t *testing.T) {
 		t.Errorf("mihomo-found: the path is not one line of its own; texts %q", tr.Texts())
 	}
 }
+
+// A notice in the wizard stays above its footer, whose buttons it covered.
+func TestWizardToastClearsFooter(t *testing.T) {
+	for _, goos := range []string{"darwin", "linux", "windows"} {
+		tr := renderWizShot(t, goos, "mihomo-found")
+		b := button(t, tr, i18n.T.WizNext)
+		if left, bottom := toastInsets(true, 220); left != 0 || float32(820)-bottom > b.Bounds.Y {
+			t.Errorf("%s: toast area ends at %v, 下一步 starts at %v (left %v)", goos, 820-bottom, b.Bounds.Y, left)
+		}
+	}
+	if left, bottom := toastInsets(false, 220); left != 220 || bottom != 0 {
+		t.Errorf("a page's toasts: %v %v", left, bottom)
+	}
+}

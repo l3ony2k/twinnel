@@ -300,7 +300,7 @@ func (a *app) healthFixLine(c *ui.Context, s status.Snapshot) {
 	})
 	if row.Clicked() {
 		a.openPage(pageHealth)
-		a.healthOpen[cr.ID] = true
+		a.showCheck(cr.ID)
 		if act := a.fixButton(cr, rf, s); act != nil && !act.off {
 			act.run()
 		}

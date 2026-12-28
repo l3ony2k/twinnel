@@ -79,12 +79,12 @@ func toastKind(ts ui.Toast) (kind, text string) {
 // toasts builds the window's toasts with Twinnel's look. Call once per frame
 // of the main window (mainView), after the page.
 func (a *app) toasts(c *ui.Context) {
-	left := a.side.widthOf(a.side.shown()) // centred on the page pane, not the window
+	left, bottom := toastInsets(a.page == pageWizard, a.side.widthOf(a.side.shown()))
 	var replaced []string
 	ui.ToastViewportBase(c, func(viewport ui.Element, list []ui.Toast) {
-		viewport.Padding(0, 16, toastBottom, left+16).AlignItems(ui.Center).Gap(8)
+		viewport.Padding(0, 16, toastBottom+bottom, left+16).AlignItems(ui.Center).Gap(8)
 		if plat.fluent {
-			viewport.Padding(0, 24, 24, left+24).AlignItems(ui.End)
+			viewport.Padding(0, 24, 24+bottom, left+24).AlignItems(ui.End)
 		}
 		show, drop := toastsShown(list, plat.fluent)
 		replaced = drop
@@ -95,6 +95,15 @@ func (a *app) toasts(c *ui.Context) {
 	for _, id := range replaced { // after the viewport: closing edits its list
 		c.CloseToast(id)
 	}
+}
+
+// toastInsets keeps toasts centred on the page pane, not the window; the
+// wizard has no sidebar, and its footer's buttons stay uncovered.
+func toastInsets(wizard bool, sidebar float32) (left, bottom float32) {
+	if wizard {
+		return 0, wizFooterH
+	}
+	return sidebar, 0
 }
 
 // toastsShown splits the toasts into those to show and those a newer one

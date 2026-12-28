@@ -11,10 +11,9 @@ import (
 
 // The overview and the health page word one health report the same way.
 func TestHealthHeadlineMatchesOverview(t *testing.T) {
-	cnt := map[health.Status]int{health.StatusOK: 7, health.StatusFail: 2}
-	page := healthHeadline("失败", cnt)
 	over := i18n.F(i18n.T.ReasonHealthFail, 2)
 	s := status.Snapshot{Level: status.LevelError, Reasons: []status.Reason{{Level: status.LevelError, Text: over, Health: true}}}
+	page := i18n.T.HealthCount(2, 0, false) // what healthReasonShort words
 	head, rest := levelHeadline(s)
 	// The page's title already says 健康检查 (R-unslop-29): its headline is
 	// the overview's without the subject, the same count.
@@ -24,9 +23,6 @@ func TestHealthHeadlineMatchesOverview(t *testing.T) {
 	s.Reasons = append(s.Reasons, status.Reason{Level: status.LevelError, Text: "x"})
 	if head, rest = levelHeadline(s); head != i18n.T.StatusError || len(rest) != 2 {
 		t.Fatalf("mixed causes: %q %v", head, rest)
-	}
-	if got := healthHeadline("跳过", map[health.Status]int{health.StatusSkip: 3}); got != "跳过" {
-		t.Fatal(got)
 	}
 }
 
@@ -41,10 +37,10 @@ func TestHealthBadgeEqualsHeadline(t *testing.T) {
 	s := status.Snapshot{Loaded: true, Health: status.Health{Report: rep}}
 	status.Evaluate(&s)
 	n, _ := s.HealthBadge()
-	page := healthHeadline("", rep.Counts())
 	r, _ := healthReason(s)
-	if n != 5 || page != "5 项需要处理：3 项失败、2 项警告" || healthReasonShort(r) != page {
-		t.Fatalf("badge %d, page %q, overview %q", n, page, healthReasonShort(r))
+	page := healthReasonShort(r) // what healthSummary draws
+	if n != 5 || page != "5 项需要处理：3 项失败、2 项警告" {
+		t.Fatalf("badge %d, page %q", n, page)
 	}
 	if healthReasonIcon(r) != iconError {
 		t.Error("failures in the number without ⊗")

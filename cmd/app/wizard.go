@@ -300,6 +300,9 @@ func (a *app) wizardFooter(c *ui.Context, s status.Snapshot) {
 // standard control height, the same for the accent and the plain ones.
 const wizFooterButtonH = 32
 
+// wizFooterH is the footer's height: its line, padding and buttons.
+const wizFooterH = 62
+
 // wizStepDone reports whether a step needs nothing more on its page, so
 // 下一步 goes on: ③ also when its kernel is left for ④ (the download
 // through the subscription's nodes), ⑤ also when skipped.

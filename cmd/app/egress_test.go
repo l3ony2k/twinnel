@@ -157,7 +157,7 @@ func TestEgressClickReachesHelper(t *testing.T) {
 	}
 	row := cr
 	tr := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Padding(20, 20).Children(func() { a.healthCheckRow(c.Key("r"), row, snap(), false) })
+		ui.Column(c).Padding(20, 20).Children(func() { a.healthCheckRow(c.Key("r"), row, snap()) })
 	}, 900, 300)
 	for _, want := range []string{T.EgressUntested, T.FixTestEgress, T.EgressPeriodic} {
 		if !tr.HasText(want) {

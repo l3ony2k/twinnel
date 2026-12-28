@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin || linux
 
 package main
 
@@ -10,17 +10,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
-	"github.com/l3ony2k/twinnel/core/i18n"
 	"github.com/l3ony2k/twinnel/core/privfile"
 	"github.com/l3ony2k/twinnel/core/rpc"
 	"github.com/l3ony2k/twinnel/core/takeover"
-	"github.com/l3ony2k/twinnel/platform/darwin/takeoverprobe"
 )
 
 func init() {
-	registerOn(i18n.Darwin, "takeover", "inspect a hand-made mihomo + Tailscale setup and write a takeover plan (read-only)", runTakeover)
+	registerOn(runtime.GOOS, "takeover", "inspect a hand-made mihomo + Tailscale setup and write a takeover plan (read-only)", runTakeover)
 }
 
 const takeoverUsage = `usage: twinnel takeover plan [--base FILE] [--out DIR] [flags]
@@ -73,7 +72,7 @@ func runTakeover(args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	plan, err := takeover.BuildPlan(ctx, newDarwinProbe(), opt)
+	plan, err := takeover.BuildPlan(ctx, takeoverProbe(), opt)
 	if err != nil {
 		return err
 	}
@@ -99,9 +98,4 @@ func runTakeover(args []string) error {
 	}
 	fmt.Print(plan.Text())
 	return nil
-}
-
-func newDarwinProbe() *takeoverprobe.Probe {
-	home, _ := os.UserHomeDir()
-	return takeoverprobe.New(home)
 }
