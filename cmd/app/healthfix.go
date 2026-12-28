@@ -34,7 +34,6 @@ type fixState struct {
 	running  bool
 	err      string                     // the last run failed: in the sheet
 	undo     map[string]*healthfix.Undo // check ID → its last fix's undo
-	why      map[string]bool            // check|reason → 为什么无法自动修复 open
 	spot     string                     // a guided fix's control, ringed for a moment
 	spotTill time.Time
 	// shotHelper stands in for the helper in shots (synthetic answers).
@@ -360,89 +359,6 @@ func systemSettingsURL(open, platform string) string {
 		return "ms-settings:network"
 	}
 	return ""
-}
-
-// rowFixLine is the collapsed row's text: the first reason in plain
-// words, else the check's summary.
-func rowFixLine(cr health.CheckReport, platform string) string {
-	if fs := rowFixes(cr, platform); len(fs) > 0 {
-		return fs[0].text.Plain
-	}
-	return cr.Summary
-}
-
-// reasonFixes draws an opened row's reasons and their actions.
-func (a *app) reasonFixes(c *ui.Context, cr health.CheckReport, s status.Snapshot) {
-	t := c.Theme()
-	T := i18n.T
-	platform := reportPlatform(s)
-	for _, rf := range rowFixes(cr, platform) {
-		ui.Column(c.Key("fix:" + rf.reason)).Gap(6).Children(func() {
-			ui.Text(c, rf.text.Plain).Wrap().LineHeight(lineText).Selectable()
-			switch rf.spec.Kind {
-			case health.FixAuto:
-				if rf.spec.Action == health.FixEgressProbe && cr.ID == (health.LeakEgress{}).ID() {
-					break // the row's own 重新检测 does it
-				}
-				// What it will do shows in the sheet; the row stays short.
-				if act := a.fixButton(cr, rf, s); act != nil {
-					busy := a.fx.loading == cr.ID || rf.spec.Action == health.FixEgressProbe && a.egress.running ||
-						rf.spec.Action == health.FixRerun && s.Health.Running
-					ui.Row(c).Children(func() {
-						if busyButton(c.Key("fix-do"), act.label, false, busy, act.off).Clicked() {
-							act.run()
-						}
-					})
-				}
-			case health.FixGuided:
-				ui.Row(c).Children(func() {
-					if step := a.guidedStep(rf, s); step != nil {
-						// The place is empty until the step before it is done.
-						if pushButton(c.Key("fix-step"), step.label).Disabled(step.off).Clicked() {
-							step.run()
-						}
-						return
-					}
-					if pushButton(c.Key("fix-go"), T.FixGo).Tooltip(rf.text.How).Clicked() {
-						a.goFix(rf, fixParam(cr))
-					}
-				})
-			case health.FixManual:
-				key := cr.ID + "|" + rf.reason
-				open := a.fx.why[key]
-				if linkDisclosure(c.Key("fix-why"), open, T.FixWhyNot).Clicked() {
-					if a.fx.why == nil {
-						a.fx.why = map[string]bool{}
-					}
-					a.fx.why[key] = !open
-				}
-				if !open {
-					break
-				}
-				ui.Column(c).Gap(8).MarginStart(16).Children(func() {
-					ui.Text(c, rf.text.How).TextColor(t.TextMuted).Wrap().LineHeight(lineText).Selectable()
-					if cr.Fix != nil && cr.Fix.Command != "" {
-						commandBox(c, cr.Fix.Command)
-					}
-					ui.Row(c).Gap(8).Children(func() {
-						if u := systemSettingsURL(rf.spec.Open, platform); u != "" && pushButton(c.Key("fix-open"), T.FixOpenSystem).Clicked() {
-							_ = mygo.Shell.OpenExternal(u)
-						}
-						if rf.spec.Action == health.FixRerun && pushButton(c.Key("fix-rerun"), T.FixRerun).Disabled(s.Health.Running).Clicked() {
-							a.rerunHealth()
-						}
-					})
-				})
-			}
-		})
-	}
-	if a.fx.undo[cr.ID] != nil {
-		ui.Row(c).Children(func() {
-			if busyButton(c.Key("fix-undo"), T.FixUndo, false, a.fx.running, a.fx.running).Clicked() {
-				a.undoFix(cr.ID, s)
-			}
-		})
-	}
 }
 
 func fixParam(cr health.CheckReport) string {

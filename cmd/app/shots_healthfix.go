@@ -46,17 +46,22 @@ func (a *app) healthFixShots(save func(*mygo.Window, string)) {
 		platform, fixed = p, false
 		step("healthfix-"+p+"-problems", time.Second, func() {
 			a.toast, a.toastErr = "", ""
-			a.healthOpen = map[string]bool{}
+			a.healthOpen, a.evidenceAll = map[string]bool{}, nil
 			a.fx = fixState{shotHelper: fake}
 			a.openPage(pageHealth)
 		})
 		step("healthfix-"+p+"-why", 600*time.Millisecond, func() {
-			a.fx.why = map[string]bool{"vpn-conflict|" + health.ReasonVPNOther: true}
+			a.showCheck("vpn-conflict")
 		})
-		// The preview of the system DNS fix (manual on Linux: no sheet).
-		if p != health.Linux {
+		step("healthfix-"+p+"-details", 600*time.Millisecond, func() {
+			a.evidenceAll = map[string]bool{"vpn-conflict": true}
+			a.healthOpen["area:"+areaTailnet] = true
+		})
+		// The preview of the system DNS fix: manual on Linux (no sheet),
+		// and the same picture on Windows.
+		if p == health.Darwin {
 			step("healthfix-"+p+"-preview", 1200*time.Millisecond, func() {
-				a.fx.why = nil
+				a.healthOpen = map[string]bool{}
 				if st := a.pageScroll[pageHealth]; st != nil {
 					st.Y = 0
 				}
@@ -73,7 +78,7 @@ func (a *app) healthFixShots(save func(*mygo.Window, string)) {
 				a.shotSnap(&s)
 				fixed = true
 				a.runFix(s)
-				a.healthOpen["system-dns"] = true
+				a.showCheck("system-dns")
 			})
 		}
 	}

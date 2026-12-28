@@ -129,11 +129,92 @@ func (a *app) healthPage(c *ui.Context, s status.Snapshot) {
 		return
 	}
 	rep := h.Report
-	cnt := rep.Counts()
 	demote := healthDemoted(s)
-	groupBox(c, t).Children(func() {
-		icon, col, label := healthStatusLook(t, rep.Overall)
-		head := healthHeadline(label, cnt)
+	a.healthSummary(c, s)
+	var problems, accepted, caused, rest []health.CheckReport
+	for _, cr := range rep.Checks {
+		if egressOff(cr) && a.egress.result != nil {
+			cr = *a.egress.result // the in-process test stands in for 未开启 (no helper)
+		}
+		switch {
+		case problemCheck(cr):
+			problems = append(problems, cr)
+		case cr.Status == health.StatusAccepted && cr.CausedBy != "":
+			caused = append(caused, cr)
+		case cr.Status == health.StatusAccepted:
+			accepted = append(accepted, cr)
+		default:
+			rest = append(rest, cr)
+		}
+	}
+	// Failures first, then warnings, each in report order.
+	sort.SliceStable(problems, func(i, j int) bool {
+		return problems[i].Status == health.StatusFail && problems[j].Status != health.StatusFail
+	})
+	if len(problems) > 0 {
+		listCard(c, listHead(c, nil, T.HealthProblems, nil), func() {
+			for _, cr := range problems {
+				a.healthProblemRow(c.Key("check:"+cr.ID), cr, s, demote)
+			}
+		})
+	}
+	// An accepted exit node: its check, and the checks it breaks grouped
+	// under it, folded; none of them counts.
+	if len(accepted) > 0 {
+		listCard(c, listHeadTip(c, nil, T.HealthAccepted, T.TipHealthAccepted, nil), func() {
+			for _, cr := range accepted {
+				a.healthCheckRow(c.Key("check:"+cr.ID), cr, s)
+			}
+			if len(caused) == 0 {
+				return
+			}
+			open := a.healthOpen["caused-by"]
+			ui.Column(c.Key("caused")).PaddingY(listRowPadY).Gap(4).Clip().Transition(expandFor(open)).Children(func() {
+				l := linkDisclosure(c.Key("caused-head"), open, fmt.Sprintf(T.CountF, T.CausedByExitNode, len(caused)))
+				if l.Clicked() {
+					a.healthOpen["caused-by"] = !open
+				}
+				if open {
+					ui.Column(c).MarginStart(healthIndent).Children(func() {
+						for _, cr := range caused {
+							a.healthCheckRow(c.Key("caused:"+cr.ID), cr, s)
+						}
+					})
+				}
+			})
+		})
+	}
+	if len(rest) > 0 {
+		// "Other" only after something: alone, the group is all the checks.
+		listCard(c, listHead(c, nil, passedTitle(len(problems)+len(accepted)), nil), func() {
+			for _, g := range healthAreas() {
+				var in []health.CheckReport
+				for _, cr := range rest {
+					if healthArea(cr.ID) == g.id {
+						in = append(in, cr)
+					}
+				}
+				if len(in) > 0 {
+					a.healthAreaRow(c.Key("area:"+g.id), g, in, s)
+				}
+			}
+		})
+	}
+	a.fixSheet(c, s)
+}
+
+// healthSummary is the page's first glance: the state in a few words, and
+// when it was checked. The counts and the duration are in its tooltip.
+func (a *app) healthSummary(c *ui.Context, s status.Snapshot) {
+	T := i18n.T
+	h, rep := s.Health, s.Health.Report
+	cnt := rep.Counts()
+	groupBox(c, c.Theme()).Children(func() {
+		t := c.Theme()
+		icon, col, head := healthStatusLook(t, rep.Overall)
+		if cnt[health.StatusOK] > 0 && cnt[health.StatusFail]+cnt[health.StatusWarn] == 0 {
+			head = T.HealthAllGood
+		}
 		// The headline is the one number the banner, the sidebar, the
 		// overview and the flyout show (Snapshot.HealthBadge: failures
 		// and warnings together, split in words), in their level's color
@@ -142,17 +223,16 @@ func (a *app) healthPage(c *ui.Context, s status.Snapshot) {
 		if r, ok := healthReason(s); ok {
 			icon, col, head = healthReasonIcon(r), levelColor(t, r.Level), healthReasonShort(r)
 		}
-		ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
+		more := healthCountsText(cnt)
+		if rep.Duration >= 100*time.Millisecond { // "用时 0.0 秒" says nothing
+			more += "\n" + fmt.Sprintf(T.HealthLastRun, rep.Started.Format("15:04:05"), fmt.Sprintf(T.Seconds, rep.Duration.Seconds()))
+		}
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Tooltip(more).Children(func() {
 			ui.Icon(c, icon).FontSize(iconLarge).TextColor(col).Shrink(0)
-			ui.Column(c).Gap(4).Grow(1).Children(func() {
+			ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 				ui.Text(c, head).FontSize(plat.leadSize).FontWeight(600)
-				num(small(c, healthCountsText(cnt)))
-				last := fmt.Sprintf(T.HealthLastRunAt, rep.Started.Format("15:04:05"))
-				if rep.Duration >= 100*time.Millisecond { // "用时 0.0 秒" says nothing
-					last = fmt.Sprintf(T.HealthLastRun, rep.Started.Format("15:04:05"), fmt.Sprintf(T.Seconds, rep.Duration.Seconds()))
-				}
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					num(small(c, last))
+					num(small(c, fmt.Sprintf(T.HealthLastRunAt, rep.Started.Format("15:04"))))
 					if h.Running {
 						spinner(c).FontSize(12).Size(12, 12) // a new report is on its way
 					}
@@ -163,68 +243,6 @@ func (a *app) healthPage(c *ui.Context, s status.Snapshot) {
 			errorNote(c, fmt.Sprintf(T.HealthError, h.Err))
 		}
 	})
-	var problems, accepted, caused, rest []health.CheckReport
-	for _, cr := range rep.Checks {
-		if egressOff(cr) && a.egress.result != nil {
-			cr = *a.egress.result // the in-process test stands in for 未开启 (no helper)
-		}
-		switch {
-		case cr.Status == health.StatusWarn || cr.Status == health.StatusFail:
-			problems = append(problems, cr)
-		case cr.Status == health.StatusAccepted && cr.CausedBy != "":
-			caused = append(caused, cr)
-		case cr.Status == health.StatusAccepted:
-			accepted = append(accepted, cr)
-		default:
-			rest = append(rest, cr)
-		}
-	}
-	list := func(title, tip string, crs []health.CheckReport, extra func()) {
-		if len(crs) == 0 {
-			return
-		}
-		// The same heading as every other group: lined up with the
-		// labels in its box (groupPadX).
-		listCard(c, listHeadTip(c, nil, title, tip, func() {
-			num(small(c, fmt.Sprint(len(crs))))
-		}), func() {
-			for _, cr := range crs {
-				a.healthCheckRow(c.Key("check:"+cr.ID), cr, s, demote)
-			}
-			if extra != nil {
-				extra()
-			}
-		})
-	}
-	// Failures first, then warnings, each in report order.
-	sort.SliceStable(problems, func(i, j int) bool {
-		return problems[i].Status == health.StatusFail && problems[j].Status != health.StatusFail
-	})
-	list(T.HealthProblems, "", problems, nil)
-	// An accepted exit node: its check, and the checks it breaks grouped
-	// under it, folded; none of them counts.
-	list(T.HealthAccepted, T.TipHealthAccepted, accepted, func() {
-		if len(caused) == 0 {
-			return
-		}
-		open := a.healthOpen["caused-by"]
-		ui.Column(c.Key("caused")).PaddingY(listRowPadY).Gap(4).Clip().Transition(expandFor(open)).Children(func() {
-			l := linkDisclosure(c.Key("caused-head"), open, fmt.Sprintf(T.CountF, T.CausedByExitNode, len(caused)))
-			if l.Clicked() {
-				a.healthOpen["caused-by"] = !open
-			}
-			if open {
-				ui.Column(c).MarginStart(26).Children(func() {
-					for _, cr := range caused {
-						a.healthCheckRow(c.Key("caused:"+cr.ID), cr, s, demote)
-					}
-				})
-			}
-		})
-	})
-	// "Other" only after something: alone, the group is all the checks.
-	list(passedTitle(len(problems)+len(accepted)), "", rest, nil)
-	a.fixSheet(c, s)
 }
 
 // passedTitle is the heading of the passed checks' group: 其他检查 under
@@ -256,193 +274,6 @@ func healthDemoted(s status.Snapshot) bool {
 	return s.Health.Report.Counts()[health.StatusFail] > 0
 }
 
-func (a *app) healthCheckRow(c *ui.Context, cr health.CheckReport, s status.Snapshot, demote bool) {
-	t := c.Theme()
-	T := i18n.T
-	p := pal(t)
-	open, set := a.healthOpen[cr.ID]
-	if !set { // problems start expanded
-		open = cr.Status == health.StatusWarn || cr.Status == health.StatusFail
-	}
-	// Every row with something more to say opens: its sentence stays
-	// one line in the list, whole in the tooltip and in the opened row,
-	// and the chevron is always there (kubai R-20). A skipped or accepted
-	// row with nothing else has no chevron.
-	egress := cr.ID == (health.LeakEgress{}).ID()
-	off := egressOff(cr)
-	// The egress row's own fix (检测出口) is on the row, not in the fold.
-	fix := cr.Fix != nil && !(egress && cr.Fix.AutoFix == health.FixEgressProbe)
-	// Reasons with fixes (health-fixes) stand for the hint's text.
-	reasons := len(cr.Reasons) > 0 && (cr.Status == health.StatusWarn || cr.Status == health.StatusFail)
-	if reasons {
-		fix = false
-	}
-	expandable := len(health.TidyEvidence(cr.Evidence)) > 0 || fix || reasons ||
-		cr.Summary != "" && cr.Status != health.StatusSkip && cr.Status != health.StatusAccepted ||
-		egress && !off && cr.Summary != ""
-	// A failure keeps its ⊗ shape; before takeover it wears the
-	// warning's color, as the banner rates it (R-kubai-6).
-	icon, col, _ := healthStatusLook(t, cr.Status)
-	if demote && cr.Status == health.StatusFail {
-		_, col, _ = healthStatusLook(t, health.StatusWarn)
-	}
-	_, _, stateText := healthStatusLook(t, cr.Status)
-	if off {
-		// Not tested yet: a setting, not a finding. The power glyph,
-		// not skip's ⊖, which reads as something left unresolved.
-		icon, stateText = iconPower, T.EgressUntested
-	}
-	ui.Column(c).PaddingY(listRowPadY).Gap(8).Clip().Transition(expandFor(open)).Children(func() {
-		head := ui.Row(c.Key("head")).Gap(10).AlignItems(ui.Center).MinHeight(20).Label(stateText + T.LabelSep + cr.Title)
-		head.ContextMenu(func(m *ui.Menu) {
-			if m.Item(T.HealthCopySummary).Chosen() {
-				copyText(c, checkText(cr))
-			}
-			if f := cr.Fix; f != nil && f.Command != "" && m.Item(T.CopyCmd).Chosen() {
-				copyText(c, f.Command)
-			}
-		})
-		head.Children(func() {
-			ui.Icon(c, icon).FontSize(iconNav).TextColor(col).Shrink(0).AccessHidden(true)
-			ui.Text(c, cr.Title).FontWeight(healthRowWeight()).SingleLine().Shrink(0)
-			switch {
-			case egress:
-				infoTip(c, cr.Title, T.TipEgress, nil)
-				// What the state means, in a few words: 未测过, or when
-				// it was tested and what it found.
-				line := egressLine(cr, s)
-				ui.Text(c, line).TextColor(t.TextMuted).SingleLine().Shrink(1).Tooltip(line)
-			case cr.Status == health.StatusSkip && plat.fluent:
-				// Skipped, on Windows: the reason as the rows' other
-				// secondary text, after the skip glyph (a bordered chip
-				// reads as a text field there, 6.3).
-				ui.Text(c, cr.Summary).TextColor(t.TextMuted).SingleLine().Shrink(1).Tooltip(cr.Summary)
-			case cr.Status == health.StatusSkip:
-				// Skipped: the short reason as a chip; the error, if
-				// any, is in the evidence.
-				tag(c, cr.Summary).Shrink(1)
-			case cr.Status == health.StatusAccepted:
-				tag(c, T.HealthAccepted)
-			case !open:
-				// Cut to one line; the whole sentence on hover, as
-				// macOS shows a truncated cell's text. A failing check
-				// says its first reason in plain words.
-				line := cr.Summary
-				if reasons {
-					line = rowFixLine(cr, reportPlatform(s))
-				}
-				ui.Text(c, line).TextColor(t.TextMuted).SingleLine().Shrink(1).Tooltip(line)
-			}
-			ui.Spacer(c)
-			if egress {
-				// The row carries its controls (U31): 检测出口 and the
-				// 定期检测 switch, its ⓘ saying what the test sends.
-				a.egressControls(c, cr, s)
-			} else if cr.Status == health.StatusSkip && !open {
-				if act := a.fixAction(cr, s); act != nil {
-					busy := egress && a.egress.running || a.hd.busy == act.label
-					if busyButton(c.Key("fix-inline"), act.label, false, busy, act.off).Clicked() {
-						act.run()
-					}
-				}
-			}
-			if a.fx.undo[cr.ID] != nil && !reasons {
-				// Fixed: the way back stays on the row, wherever it moved.
-				if busyButton(c.Key("fix-undo-inline"), T.FixUndo, false, a.fx.running, a.fx.running).Clicked() {
-					a.undoFix(cr.ID, s)
-				}
-			}
-			if expandable {
-				disclosure(c, open).Shrink(0)
-			}
-		})
-		if expandable {
-			head.Focusable().Role(ui.RoleDisclosure).Expanded(open)
-			if head.Clicked() {
-				a.healthOpen[cr.ID] = !open
-			}
-		}
-		if egress && a.egress.err != "" {
-			// A failed run is said, whether or not the row is open.
-			ui.Column(c).MarginStart(26).Children(func() {
-				failedRowWhy(c.Key("egress-failed"), T.EgressFailed, a.egress.why, a.egress.err, a.testEgress, a.egress.running)
-			})
-		}
-		if !open || !expandable {
-			return
-		}
-		ui.Column(c).Gap(10).MarginStart(26).Children(func() {
-			if reasons {
-				a.reasonFixes(c, cr, s)
-				// The check's own words, for whoever wants them.
-				ui.Column(c).Gap(4).Children(func() {
-					small(c, T.FixDetails)
-					ui.Text(c, cr.Summary).TextColor(t.TextMuted).Wrap().LineHeight(lineText).Selectable()
-				})
-			} else if cr.Status != health.StatusSkip || egress {
-				ui.Text(c, cr.Summary).Wrap().LineHeight(lineText).Selectable()
-			}
-			if egress && cr.Egress != nil {
-				egressIPs(c, cr.Egress)
-			}
-			if cr.Controller != "" {
-				// Which mihomo the check read: Twinnel's, or another
-				// program's that holds the controller.
-				small(c, i18n.F(T.HealthEvidenceFrom, cr.Controller))
-			}
-			// Repeated lines fold into one with a count; at most
-			// evidenceShown lines until 显示全部.
-			if lines := health.DedupeEvidence(cr.Evidence); len(lines) > 0 {
-				all := a.evidenceAll[cr.ID]
-				ui.Column(c).Gap(6).Children(func() {
-					small(c, T.HealthEvidence)
-					ui.Column(c).Gap(3).Padding(10, 12).Radius(plat.innerRadius).Background(p.code).Border(1, p.groupLine).Children(func() {
-						shown := lines
-						if !all && len(shown) > evidenceShown {
-							shown = shown[:evidenceShown]
-						}
-						evidenceLines(c, evidenceTexts(shown))
-					})
-					if len(lines) > evidenceShown {
-						if linkDisclosure(c.Key("ev-all"), all, i18n.F(T.EvidenceAll, len(lines))).Clicked() {
-							if a.evidenceAll == nil {
-								a.evidenceAll = map[string]bool{}
-							}
-							a.evidenceAll[cr.ID] = !all
-						}
-					}
-				})
-			}
-			if f := cr.Fix; f != nil && fix {
-				ui.Column(c).Gap(6).Children(func() {
-					small(c, T.HealthFix)
-					ui.Text(c, f.Text).Wrap().LineHeight(lineText).Selectable()
-					if act := a.fixAction(cr, s); act != nil {
-						ui.Row(c).Children(func() {
-							busy := egress && a.egress.running || a.hd.busy == act.label
-							if busyButton(c.Key("fix"), act.label, false, busy, act.off).Clicked() {
-								act.run()
-							}
-						})
-					}
-					if f.Command != "" {
-						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, "$ "+strings.ReplaceAll(f.Command, "\n", "\n$ ")).Font("monospace").FontSize(plat.calloutSize).
-								Padding(8, 10).Radius(plat.innerRadius).Background(p.code).Border(1, p.groupLine).Grow(1).Wrap().LineHeight(lineText).Selectable()
-							if iconButton(c.Key("copy-cmd"), iconCopy, T.CopyCmd, false).Clicked() {
-								copyText(c, f.Command)
-							}
-						})
-					}
-				})
-			}
-		})
-	})
-}
-
-// evidenceShown is how many evidence lines a check shows until 显示全部.
-const evidenceShown = 3
-
 // evidenceTexts are deduplicated lines as text, a repeated one with its
 // count (×12).
 func evidenceTexts(lines []health.EvidenceLine) []string {
@@ -472,21 +303,6 @@ func healthAge(s status.Snapshot) string {
 
 // healthCountsText is the report's counts: 通过 always, the others only
 // when there are some (review-a: no zero counts).
-// healthHeadline is the health report's headline in the words the
-// overview and the flyout use for it (健康检查：2 项失败, 健康检查：全部通过),
-// so one report reads the same everywhere. label is the status word for a
-// report with nothing failed, warned or passed (跳过).
-func healthHeadline(label string, cnt map[health.Status]int) string {
-	T := i18n.T
-	switch {
-	case cnt[health.StatusFail]+cnt[health.StatusWarn] > 0:
-		return T.HealthCount(cnt[health.StatusFail], cnt[health.StatusWarn], false)
-	case cnt[health.StatusOK] > 0:
-		return T.PanelHealthOK
-	}
-	return label
-}
-
 func healthCountsText(cnt map[health.Status]int) string {
 	T := i18n.T
 	parts := []string{fmt.Sprintf("%s %d", T.HealthOK, cnt[health.StatusOK])}

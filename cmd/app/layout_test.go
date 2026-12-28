@@ -105,6 +105,7 @@ func TestPageLayoutAllWidthsAndScales(t *testing.T) {
 		resetFlags()
 		a, _ := layoutApp(t)
 		a.hc = nil
+		a.healthOpen["area:"+areaPrivacy] = true // 出口 IP 实测 with its controls
 		tr := ui.NewTester(func(c *ui.Context) { a.mainView(c) }, widths[0], 900)
 		tr.SetTitleBar(titleBarFor(goos))
 		ref := map[string]ui.Rect{} // page@width → the column at scale 1

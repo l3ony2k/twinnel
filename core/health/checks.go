@@ -201,12 +201,20 @@ func (TUNExclude) Run(ctx context.Context, env Env) Result {
 	if !t.Enable {
 		return skipText(L.msgTUNOff)
 	}
+	ts, r := runningTailscale(ctx, env)
+	if r != nil {
+		return *r // no tailnet to keep out of the TUN
+	}
 	res := Result{Status: StatusOK, Summary: L.msgExcludeOK}
 	res.Evidence = append(res.Evidence, fmt.Sprintf(L.evExcludeList, src, strings.Join(t.RouteExcludeAddress, ", ")))
 	var missing []string
 	for _, want := range []netip.Prefix{TailnetV4, TailnetV6} {
 		if by, ok := covers(t.RouteExcludeAddress, want); ok {
 			res.Evidence = append(res.Evidence, fmt.Sprintf(L.evCoveredBy, want, by))
+		} else if why := excludeNotNeeded(ctx, env, ts, want); why != "" {
+			// The list is a means: what counts is where the traffic goes.
+			res.Summary = L.msgExcludeNotNeeded
+			res.Evidence = append(res.Evidence, fmt.Sprintf(L.evNotExcluded, want, why))
 		} else {
 			missing = append(missing, want.String())
 		}
@@ -222,6 +230,37 @@ func (TUNExclude) Run(ctx context.Context, env Env) Result {
 
 // ---------------------------------------------------------------------------
 
+// excludeNotNeeded says why tailnet range p needs no exclude: this device has
+// no address in it, or its traffic goes to Tailscale anyway. "" if it does.
+func excludeNotNeeded(ctx context.Context, env Env, ts *TailscaleStatus, p netip.Prefix) string {
+	L := tx(ctx)
+	probe := QuadAddr
+	if p == TailnetV6 {
+		probe = QuadAddrV6
+	}
+	ifs, err := env.Interfaces(ctx)
+	if err != nil {
+		return ""
+	}
+	used := false
+	for _, a := range ts.TailscaleIPs {
+		if !p.Contains(a) {
+			continue
+		}
+		used = true
+		tsIf := interfaceWith(ifs, a)
+		if rl, err := env.RouteGet(ctx, probe.String()); err == nil && tsIf != "" && rl.Interface == tsIf {
+			return fmt.Sprintf("%s → %s", probe, tsIf)
+		}
+	}
+	if !used && len(ts.TailscaleIPs) > 0 {
+		return L.evRangeUnused
+	}
+	return ""
+}
+
+// ---------------------------------------------------------------------------
+
 // TailscaleRules: tailscaled, control plane, DERP and tailnet IPs hit DIRECT
 // before any proxy rule.
 type TailscaleRules struct{}
@@ -233,6 +272,9 @@ func (TailscaleRules) Platforms() []string   { return AllPlatforms }
 
 func (TailscaleRules) Run(ctx context.Context, env Env) Result {
 	L := tx(ctx)
+	if _, r := runningTailscale(ctx, env); r != nil {
+		return *r
+	}
 	rules, src, err := mihomoRules(ctx, env)
 	if err != nil {
 		return skipMihomo(ctx, err)
@@ -247,7 +289,8 @@ func (TailscaleRules) Run(ctx context.Context, env Env) Result {
 			ch := followNow(rt.Proxies, "GLOBAL")
 			final := ch[len(ch)-1]
 			if final != "DIRECT" {
-				return Result{Status: StatusFail, Summary: fmt.Sprintf(L.msgRulesGlobal, final),
+				// The user's own choice, and Tailscale still works (slower).
+				return Result{Status: StatusWarn, Summary: fmt.Sprintf(L.msgRulesGlobal, final),
 					Evidence: []string{strings.Join(ch, " → ")}, Fix: &FixHint{Text: L.fixRulesGlobal, AutoFix: FixModeRule},
 					Reasons: []string{ReasonRulesGlobal}}
 			}
@@ -362,7 +405,7 @@ func (MagicDNS) Run(ctx context.Context, env Env) Result {
 
 	res := Result{Status: StatusOK, Summary: L.msgMagicOK}
 	var sysFail, mihomoFake, mihomoNoAnswer []string
-	noResolver := false
+	noResolver, sysFake := false, false
 	var shortFake []string // short names the system gets a fake-ip for
 	for i, nm := range names {
 		sys, err := found[i].sys, found[i].sysErr
@@ -373,6 +416,7 @@ func (MagicDNS) Run(ctx context.Context, env Env) Result {
 		case anyIn(sys.Addrs, fake):
 			res.Evidence = append(res.Evidence, fmt.Sprintf(L.evSys, nm.n, addrs(L, sys)+"  ← fake-ip"))
 			sysFail = append(sysFail, nm.n)
+			sysFake = true
 			if nm.short {
 				shortFake = append(shortFake, nm.n)
 			}
@@ -437,9 +481,9 @@ func (MagicDNS) Run(ctx context.Context, env Env) Result {
 		res.Evidence = append(res.Evidence, fmt.Sprintf(L.evResolverCfg, ts.MagicDNSSuffix, yesNo(L, suffixOK), reverse))
 		// Without that resolver the names can still arrive through mihomo
 		// (Tailscale's DNS off, the system DNS at mihomo or hijacked by its
-		// TUN): it only matters when a name fails for another reason than
-		// the search domain.
-		if !suffixOK && len(sysFail) > 0 && !(searchFake && len(shortFake) == len(sysFail)) {
+		// TUN): it only matters when a name fails, and a fake-ip says the
+		// query did reach mihomo, whose config is then what to fix.
+		if !suffixOK && len(sysFail) > 0 && !sysFake {
 			sysFail = append(sysFail, ts.MagicDNSSuffix+" resolver")
 			noResolver = true
 		}
@@ -547,6 +591,9 @@ func (PeerNames) Run(ctx context.Context, env Env) Result {
 	if r != nil {
 		return *r
 	}
+	if !ts.MagicDNS {
+		return skipText(L.msgMagicDNSOff) // short names lead nowhere
+	}
 	rules, src, err := mihomoRules(ctx, env)
 	if err != nil {
 		return skipMihomo(ctx, err)
@@ -587,16 +634,12 @@ func (PeerNames) Run(ctx context.Context, env Env) Result {
 		res.because(ReasonNamesNone)
 		return res
 	}
-	if len(missing) > 0 || len(stale) > 0 {
+	if len(stale) > 0 { // a rule for a device that is gone harms nothing
+		res.Evidence = append(res.Evidence, fmt.Sprintf(L.msgNamesStale, strings.Join(stale, ", ")))
+	}
+	if len(missing) > 0 {
 		res.Status = StatusWarn
-		var parts []string
-		if len(missing) > 0 {
-			parts = append(parts, fmt.Sprintf(L.msgNamesMissing, strings.Join(missing, ", ")))
-		}
-		if len(stale) > 0 {
-			parts = append(parts, fmt.Sprintf(L.msgNamesStale, strings.Join(stale, ", ")))
-		}
-		res.Summary = strings.Join(parts, "；")
+		res.Summary = fmt.Sprintf(L.msgNamesMissing, strings.Join(missing, ", "))
 		res.Fix = &FixHint{Text: L.fixNames, AutoFix: FixCoexist}
 		res.because(ReasonNamesOutdated)
 	}
@@ -651,7 +694,7 @@ func (SystemDNS) Run(ctx context.Context, env Env) Result {
 	// The one definition of "resolves through mihomo" (core/sysdns), the
 	// same the helper's dns.point and its DNS watchdog use.
 	mihomo := sysdns.MihomoAddrs(listen, env.Platform())
-	tun, _, _ := tunConfig(ctx, env)
+	tun, _, terr := tunConfig(ctx, env)
 	hijack := hijacksAll53(tun)
 	guard := dnsGuard(ctx, env)
 
@@ -731,6 +774,34 @@ func (SystemDNS) Run(ctx context.Context, env Env) Result {
 			bad = append(bad, s.Name)
 		}
 	}
+	if len(viaHijack)+len(bad) > 0 && terr == nil && tun.Enable {
+		// The settings only suggest where queries go; ask.
+		switch name, got := systemThroughMihomo(ctx, env, cfg); got {
+		case StatusOK:
+			res.Evidence = append(res.Evidence, fmt.Sprintf(L.evDNSReaches, name))
+			viaHijack = nil
+			if nActive == 1 { // the answer is about the default connection
+				bad = nil
+			}
+			res.Summary = L.msgDNSCaught
+		case StatusFail:
+			res.Evidence = append(res.Evidence, fmt.Sprintf(L.evDNSMisses, name))
+			bad, viaHijack = append(bad, viaHijack...), nil
+		default:
+			if rl, err := env.RouteGet(ctx, "1.1.1.1"); len(viaHijack) > 0 && env.Platform() == Linux &&
+				err == nil && isMihomoTUN(Linux, rl.Interface, tun) {
+				// Policy routing takes port 53 into the TUN, on-link
+				// servers too, while the TUN has the default route.
+				res.Summary = L.msgDNSCaught
+				viaHijack = nil
+			}
+		}
+	}
+	if len(bad) > 0 && len(pointed)+len(restored) == 0 && terr == nil && !tun.Enable {
+		// Apps that use the proxy port hand it names; nothing else is
+		// meant to go through mihomo.
+		return Result{Status: StatusSkip, Summary: L.msgDNSTUNOff, Evidence: res.Evidence}
+	}
 	if len(defaultNS) > 0 {
 		res.Evidence = append(res.Evidence, fmt.Sprintf(L.evDefaultResolver, strings.Join(defaultNS, ", ")))
 	}
@@ -789,6 +860,31 @@ func (SystemDNS) Run(ctx context.Context, env Env) Result {
 	return res
 }
 
+// systemThroughMihomo looks a public name up as an app would: with fake-ip
+// on, a fake address back proves the query reached mihomo (StatusOK), a real
+// one that it did not (StatusFail). StatusSkip: it cannot tell. Names the
+// user keeps off fake-ip are passed over.
+func systemThroughMihomo(ctx context.Context, env Env, cfg *MihomoConfig) (string, Status) {
+	if !strings.EqualFold(cfg.DNS.EnhancedMode, "fake-ip") {
+		return "", StatusSkip
+	}
+	fake := fakeIPRange(cfg)
+	for _, n := range []string{"www.gstatic.com", "one.one.one.one"} {
+		if mh, err := env.LookupMihomo(ctx, n); err != nil || !anyIn(mh.Addrs, fake) {
+			continue
+		}
+		sys, err := env.LookupSystem(ctx, n)
+		switch {
+		case err != nil || len(sys.Addrs) == 0:
+			return n, StatusSkip
+		case anyIn(sys.Addrs, fake):
+			return n, StatusOK
+		}
+		return n, StatusFail
+	}
+	return "", StatusSkip
+}
+
 // dnsSourceLabel says where a service's DNS servers come from. Without a
 // DNSSource (macOS) configured servers are manual and none means DHCP.
 func dnsSourceLabel(L *texts, s NetworkService) string {
@@ -842,6 +938,13 @@ func (VPNConflict) Run(ctx context.Context, env Env) Result {
 		res.because(causeReason[cause])
 	}
 
+	tun, _, terr := tunConfig(ctx, env)
+	rl, rerr := env.RouteGet(ctx, "1.1.1.1")
+	// While mihomo's TUN holds the default route, a connected VPN only
+	// takes its own networks: they get along. A bare "utun" does not say
+	// whose tunnel it is.
+	holds := terr == nil && rerr == nil && tun.Enable && tun.Device != "utun" && isMihomoTUN(env.Platform(), rl.Interface, tun)
+
 	if vpns, err := env.VPNs(ctx); errors.Is(err, ErrNotSupported) {
 		// No VPN list on this platform: the routes below still tell.
 	} else if err != nil {
@@ -853,6 +956,8 @@ func (VPNConflict) Run(ctx context.Context, env Env) Result {
 			line := fmt.Sprintf("%s [%s] %s", v.Name, v.BundleID, v.Status)
 			isTS := strings.HasPrefix(v.BundleID, "io.tailscale.")
 			switch {
+			case v.Connected() && holds:
+				line += "  ← " + L.evVPNBeside
 			case v.Connected() && isTS:
 				fail(StatusWarn, fmt.Sprintf(L.msgVPNTailscaleNE, v.Name), CauseTSNE)
 				line += "  ← " + L.evTSNE
@@ -881,8 +986,7 @@ func (VPNConflict) Run(ctx context.Context, env Env) Result {
 	}
 
 	// Who holds the default route? Expect mihomo's TUN when it is enabled.
-	if rl, err := env.RouteGet(ctx, "1.1.1.1"); err == nil {
-		tun, _, terr := tunConfig(ctx, env)
+	if rerr == nil && !(terr == nil && inAny(tun.RouteExcludeAddress, netip.MustParseAddr("1.1.1.1"))) {
 		line := fmt.Sprintf(L.evDefaultRoute, rl.Interface)
 		if env.Platform() == Linux {
 			if st, msg := linuxDefaultRoute(L, rl.Interface, tun, terr == nil); st != StatusOK {
@@ -1009,11 +1113,29 @@ func (LeakGuard) Run(ctx context.Context, env Env) Result {
 	if len(groups) == 0 {
 		return skipText(L.msgNoSensitive)
 	}
+	// Groups nobody chose are a guess: only the ones there count, and only
+	// for what happens now.
+	guessed := env.Settings().GroupsGuessed
+	if guessed {
+		groups = slices.DeleteFunc(slices.Clone(groups), func(g string) bool { return !rt.Proxies[g].IsGroup() })
+		if len(groups) == 0 {
+			return skipText(L.msgNoSensitive)
+		}
+	}
 	res := Result{Status: StatusOK, Summary: fmt.Sprintf(L.msgLeakOK, strings.Join(groups, ", "))}
 	var fails, warns []string
-	if rt.Configs.Mode == "global" || rt.Configs.Mode == "direct" {
-		fails = append(fails, fmt.Sprintf(L.msgLeakMode, rt.Configs.Mode))
-		res.because(ReasonLeakMode)
+	// Outside rule mode everything leaves through one place: a leak only
+	// when that is this machine's own network, and the user's choice.
+	if m := strings.ToLower(rt.Configs.Mode); m == "global" || m == "direct" {
+		ch := []string{"DIRECT"}
+		if m == "global" {
+			ch = followNow(rt.Proxies, "GLOBAL")
+		}
+		res.Evidence = append(res.Evidence, m+": "+strings.Join(ch, " → "))
+		if final := ch[len(ch)-1]; final == "DIRECT" || rt.Proxies[final].Type == "Direct" {
+			warns = append(warns, fmt.Sprintf(L.msgLeakMode, rt.Configs.Mode))
+			res.because(ReasonLeakMode)
+		}
 	}
 	var leaky []string // the groups leak guard's override should cover
 	for _, g := range groups {
@@ -1031,7 +1153,11 @@ func (LeakGuard) Run(ctx context.Context, env Env) Result {
 		line := fmt.Sprintf(L.evLeakChain, strings.Join(chain, " → "))
 		if final == "DIRECT" || cur.Type == "Direct" {
 			line += "  ← " + L.evLeakDirect
-			fails = append(fails, fmt.Sprintf(L.msgLeakSelected, g))
+			if guessed {
+				warns = append(warns, fmt.Sprintf(L.msgLeakSelected, g))
+			} else {
+				fails = append(fails, fmt.Sprintf(L.msgLeakSelected, g))
+			}
 			res.because(ReasonLeakSelected)
 			leaky = append(leaky, g)
 		}
@@ -1039,16 +1165,18 @@ func (LeakGuard) Run(ctx context.Context, env Env) Result {
 
 		// Can the group reach DIRECT, automatically or by selection?
 		auto, manual := directPaths(rt.Proxies, g, map[string]bool{})
-		if len(auto)+len(manual) > 0 {
+		if len(auto) > 0 && !guessed {
 			res.because(ReasonLeakMayGo)
 			leaky = append(leaky, g)
+			for _, a := range auto {
+				warns = append(warns, fmt.Sprintf(L.msgLeakAuto, g, a))
+			}
 		}
 		for _, a := range auto {
-			fails = append(fails, fmt.Sprintf(L.msgLeakAuto, g, a))
 			res.Evidence = append(res.Evidence, fmt.Sprintf(L.evLeakAuto, a))
 		}
 		for _, m := range manual {
-			warns = append(warns, fmt.Sprintf(L.msgLeakManual, g, m))
+			// Only the user can pick it: worth knowing, not a problem.
 			res.Evidence = append(res.Evidence, fmt.Sprintf(L.evLeakManual, m))
 		}
 	}
@@ -1128,6 +1256,9 @@ func (Controller) Run(ctx context.Context, env Env) Result {
 	var problems []string
 	if !isLoopbackHost(host) {
 		res.Status = StatusFail
+		if cfg.SecretSet {
+			res.Status = StatusWarn // open to the network, behind its secret
+		}
 		problems = append(problems, fmt.Sprintf(L.msgCtlExposed, host))
 		res.because(ReasonCtlExposed)
 	}

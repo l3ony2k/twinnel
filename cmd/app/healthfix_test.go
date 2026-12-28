@@ -42,7 +42,4 @@ func TestRowFixesDedupe(t *testing.T) {
 	if n := len(rowFixes(cr, health.Darwin)); n != 2 {
 		t.Fatalf("got %d fixes, want 2 (one leak guard fix, one guided)", n)
 	}
-	if rowFixLine(cr, health.Darwin) == "" {
-		t.Fatal("no plain line")
-	}
 }

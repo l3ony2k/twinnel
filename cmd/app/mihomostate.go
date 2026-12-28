@@ -86,7 +86,7 @@ func (a *app) foreignFixes(s status.Snapshot) []bannerAct {
 	T := i18n.T
 	openRow := func() {
 		a.openPage(pageHealth)
-		a.healthOpen[(health.ControllerOwnerCheck{}).ID()] = true
+		a.showCheck((health.ControllerOwnerCheck{}).ID())
 	}
 	var acts []bannerAct
 	if cr, ok := controllerOwnerCheck(s); ok {
