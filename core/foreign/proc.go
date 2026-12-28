@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 // ProcPortOwner finds the process listening on TCP port through a /proc
@@ -66,8 +67,35 @@ func procProcess(root string, pid int) *Process {
 	if b, err := os.ReadFile(filepath.Join(dir, "stat")); err == nil {
 		p.PPID = ProcStatPPID(string(b))
 	}
+	if b, err := os.ReadFile(filepath.Join(dir, "cgroup")); err == nil {
+		p.Unit = SystemUnit(string(b))
+	}
 	if p.PPID > 1 {
 		p.ParentExe, _ = os.Readlink(filepath.Join(root, strconv.Itoa(p.PPID), "exe"))
 	}
 	return p
+}
+
+// SystemUnit returns the systemd system service that a /proc/<pid>/cgroup
+// names ("0::/system.slice/mihomo.service"), "" for a process of a user's
+// session or of no service.
+func SystemUnit(cgroup string) string {
+	for line := range strings.Lines(cgroup) {
+		parts := strings.SplitN(strings.TrimSpace(line), ":", 3)
+		if len(parts) != 3 || (parts[1] != "" && parts[1] != "name=systemd") {
+			continue
+		}
+		path, ok := strings.CutPrefix(parts[2], "/system.slice/")
+		if !ok {
+			continue
+		}
+		// A template's instances sit in a slice of their own, and a service
+		// may have groups below it.
+		for seg := range strings.SplitSeq(path, "/") {
+			if strings.HasSuffix(seg, ".service") {
+				return seg
+			}
+		}
+	}
+	return ""
 }

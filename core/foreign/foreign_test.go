@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -71,6 +72,8 @@ func TestClassify(t *testing.T) {
 		{"managed kernel dir", &Process{PID: 5, Exe: filepath.Join(kdir, "current", "mihomo")}, Managed, ""},
 		{"clash party", &Process{PID: 9, Exe: `C:\Program Files\Clash Party\resources\sidecar\mihomo.exe`, ParentExe: `C:\Program Files\Clash Party\Clash Party.exe`}, Foreign, ClientClashParty},
 		{"unknown mihomo", &Process{PID: 9, Exe: "/usr/local/bin/mihomo"}, Foreign, ""},
+		{"the distribution's service", &Process{PID: 9, Exe: "/usr/bin/mihomo", Args: []string{"/usr/bin/mihomo", "-d", "/etc/mihomo"}, Unit: "mihomo.service"}, System, ""},
+		{"a client's own service", &Process{PID: 9, Exe: "/usr/bin/verge-mihomo", Unit: "clash-verge-service.service"}, Foreign, ClientVerge},
 		{"client known by its parent, own path unreadable", &Process{PID: 9, ParentExe: "/Applications/Clash Verge.app/Contents/MacOS/clash-verge"}, Foreign, ClientVerge},
 		{"path unreadable, nothing known", &Process{PID: 9}, Unknown, ""},
 	} {
@@ -240,5 +243,37 @@ func TestWho(t *testing.T) {
 	}
 	if w := (Owner{Verdict: Foreign}).Who(); w != "another program" {
 		t.Error(w)
+	}
+}
+
+func TestSystemUnit(t *testing.T) {
+	for in, want := range map[string]string{
+		"0::/system.slice/mihomo.service\n":                                           "mihomo.service",
+		"0::/system.slice/system-mihomo.slice/mihomo@work.service\n":                  "mihomo@work.service",
+		"12:cpu:/\n1:name=systemd:/system.slice/mihomo.service\n":                     "mihomo.service",
+		"0::/user.slice/user-1000.slice/user@1000.service/app.slice/mihomo.service\n": "",
+		"0::/system.slice/docker-abc.scope\n":                                         "",
+		"":                                                                            "",
+	} {
+		if got := SystemUnit(in); got != want {
+			t.Errorf("SystemUnit(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestConfigFile(t *testing.T) {
+	for _, tc := range []struct {
+		p    Process
+		want string
+	}{
+		{Process{Args: []string{"mihomo", "-d", "/etc/mihomo"}}, "/etc/mihomo/config.yaml"},
+		{Process{Args: []string{"mihomo", "-d", "/etc/mihomo", "-f", "/srv/c.yaml"}}, "/srv/c.yaml"},
+		{Process{Args: []string{"mihomo", "-d=/etc/mihomo", "-f=c.yaml"}}, "/etc/mihomo/c.yaml"},
+		{Process{Args: []string{"mihomo"}, Cwd: "/srv"}, "/srv/config.yaml"},
+		{Process{Args: []string{"mihomo"}}, ""},
+	} {
+		if got := ConfigFile(tc.p); got != filepath.FromSlash(tc.want) && runtime.GOOS != "windows" {
+			t.Errorf("ConfigFile(%v) = %q, want %q", tc.p, got, tc.want)
+		}
 	}
 }

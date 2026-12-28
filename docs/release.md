@@ -81,6 +81,22 @@ SHA-256 in `scripts/package-linux-app.sh`; to move to a newer one, change both t
 writes; `platform/linux/packaging_test.go` fails when they differ
 (`TWINNEL_UPDATE_GOLDEN=1 go test ./platform/linux` rewrites it).
 
+## Updates of the app itself
+
+关于 → 检查更新 → 更新并重启 replaces the app with the latest release, starts it again and then
+updates the helper (one administrator prompt; `cmd/app/selfupdate.go`). MyGo's updater reads
+`update-<os>-<arch>.json` of the latest release, downloads `Twinnel_<v>_update_<os>-<arch>.tar.gz`
+and installs it only when its Ed25519 signature matches the public key in the running app.
+
+- `packaging/update.pub` is the public key, built into every app. Without that file, builds have no
+  updates and 检查更新 links to the release page.
+- The private key is the repository secret `TWINNEL_UPDATE_PRIVATE_KEY`; only the `release` job of a
+  tag reads it. **Keep a copy offline.** If it is lost, installed apps accept no more updates and each
+  must be updated by hand once, to a build with a new key. If it leaks, replace both the same way.
+- `scripts/updatepack` makes the archives (`pack`, from `build-release.sh`) and the signed manifests
+  (`sign`). Its test installs one with the real updater.
+- Copies in a place the user cannot write (pacman, `--system`) and AppImages keep the download link.
+
 To cut a release:
 
 ```sh

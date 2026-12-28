@@ -118,7 +118,7 @@ func (e *Engine) setOwner(o foreign.Owner) {
 	}
 	e.owner = &o
 	var pending *rpc.ApplyParams
-	if o.Verdict != foreign.Foreign && e.pendingAuto != nil {
+	if !o.NotOurs() && e.pendingAuto != nil {
 		pending, e.pendingAuto = e.pendingAuto, nil
 	}
 	e.mu.Unlock()
@@ -158,7 +158,7 @@ func (e *Engine) clearForeign() {
 // Twinnel's again. It reports whether p was held back.
 func (e *Engine) holdAutoApply(ctx context.Context, p rpc.ApplyParams) bool {
 	o := e.recentOwner(ctx)
-	if !o.IsForeign() {
+	if !o.NotOurs() {
 		return false
 	}
 	e.mu.Lock()
@@ -167,3 +167,16 @@ func (e *Engine) holdAutoApply(ctx context.Context, p rpc.ApplyParams) bool {
 	e.log().Info("auto-apply held back: the controller belongs to another program", "owner", o.Label(), "reason", p.Reason)
 	return true
 }
+
+// runningConfig is the config file of the mihomo that runs: the settings'
+// one, or, while the controller is the machine's own service that Twinnel
+// has not taken over, that service's. Only for reading.
+func (e *Engine) runningConfig(st *store.Settings) string {
+	if o := e.recentOwner(context.Background()); o.IsSystem() && o.Config != "" {
+		return o.Config
+	}
+	return st.Mihomo.ConfigFile
+}
+
+// RunningConfig is runningConfig for the platform's health checks.
+func (e *Engine) RunningConfig(st *store.Settings) string { return e.runningConfig(st) }

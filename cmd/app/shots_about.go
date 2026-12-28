@@ -52,6 +52,9 @@ func (a *app) aboutShots(save func(*mygo.Window, string)) {
 			v.checking, v.checked, v.err = false, true, nil
 			v.res = update.Result{State: update.Available, Latest: "0.2.0", URL: "https://github.com/l3ony2k/twinnel/releases/tag/v0.2.0"}
 		}},
+		{"about-update", func(v *aboutView) { v.canInstall = true }},
+		{"about-update-progress", func(v *aboutView) { v.installing, v.percent = true, 45 }},
+		{"about-update-failed", func(v *aboutView) { v.installing, v.installErr = false, errSyntheticUpdate }},
 		{"about-failed", func(v *aboutView) { v.checking, v.checked, v.err = false, true, errSyntheticUpdate }},
 	} {
 		set(st.fn)

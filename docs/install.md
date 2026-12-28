@@ -250,7 +250,8 @@ cd Twinnel_<version>_linux_amd64_app
 - `--no-helper` installs the app only; `--yes` does not ask.
 - The helper goes to `/usr/local/libexec/twinnel-helper`, as the service `twinnel-helper.service`,
   with its data in `/var/lib/twinnel`. The password dialog is pkexec's (polkit), else sudo's.
-- To update: extract the new version and run `./install.sh` again (it updates the helper too).
+- To update: 关于 → 检查更新 → 更新并重启, or extract the new version and run `./install.sh` again (both
+  update the helper too).
 - To uninstall: `./uninstall.sh` (removes the helper first, which puts back what Twinnel changed);
   `--keep-helper` keeps the helper, `--purge` also deletes `/var/lib/twinnel`.
 

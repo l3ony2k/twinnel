@@ -140,6 +140,7 @@ jobs:
           path: |
             dist/*.dmg
             dist/*.zip
+            dist/*_update_*.tar.gz
           if-no-files-found: error
           compression-level: 0 # already compressed
           retention-days: 7
@@ -236,6 +237,7 @@ jobs:
           name: linux-app
           path: |
             dist/*_app.tar.gz
+            dist/*_update_*.tar.gz
             dist/*.AppImage
             dist/PKGBUILD
             dist/twinnel-bin.install
@@ -309,7 +311,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*_update_*.tar.gz
           if-no-files-found: error
           compression-level: 0 # already compressed
           retention-days: 7
@@ -329,6 +333,21 @@ jobs:
         with:
           path: dist-release # not assets/: that is a source folder in the checkout
           merge-multiple: true
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: sign the app updates
+        # Only a tag's release is signed: a dry run never touches the key.
+        if: github.ref_type == 'tag' && hashFiles('packaging/update.pub') != ''
+        env:
+          TWINNEL_UPDATE_PRIVATE_KEY: ${{ secrets.TWINNEL_UPDATE_PRIVATE_KEY }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          go run ./scripts/updatepack sign -version "${TAG#v}" \
+            -base "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}" dist-release
+          for t in darwin-universal linux-amd64 linux-arm64 windows-amd64 windows-arm64; do
+            test -f "dist-release/update-$t.json" || { echo "::error::no update for $t"; exit 1; }
+          done
       - name: SHA256SUMS
         working-directory: dist-release
         run: |
@@ -353,6 +372,7 @@ jobs:
             echo "| \`Twinnel_*_linux_<arch>.AppImage\` | Twinnel for Linux in one file (needs FUSE 2) |"
             echo "| \`PKGBUILD\` + \`twinnel-bin.install\` | Arch Linux: \`makepkg -si\` in a folder with both |"
             echo "| \`Twinnel_*_windows_<arch>.zip\` | Twinnel for Windows 10 1809+ / 11 (x64, Arm64): unzip, then \`powershell -ExecutionPolicy Bypass -File .\\install.ps1\` (unsigned: SmartScreen warns) |"
+            echo "| \`Twinnel_*_update_*\`, \`update-*.json\` | What the app downloads to update itself |"
             echo "| \`SHA256SUMS\` | \`shasum -a 256 -c SHA256SUMS --ignore-missing\` |"
             echo
             echo "## Changes $since"

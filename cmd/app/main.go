@@ -392,6 +392,7 @@ func (a *app) changed(mon *status.Monitor) {
 			a.tray.SetToolTip(tip)
 		}
 		a.syncExitNodeAcceptance(s)
+		a.helperAfterUpdate(s)
 		a.wizardLaunchCheck(s) // the first launch of a machine not set up opens the wizard
 		if a.panel != nil {
 			a.panel.Invalidate()

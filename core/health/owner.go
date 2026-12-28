@@ -143,6 +143,8 @@ func controllerLabel(L *texts, o foreign.Owner, known bool) string {
 	switch o.Verdict {
 	case foreign.Managed:
 		return fmt.Sprintf(ot.labelManaged, o.Addr)
+	case foreign.System:
+		return fmt.Sprintf(ot.labelForeign, o.Addr, o.Unit)
 	case foreign.Foreign:
 		return fmt.Sprintf(ot.labelForeign, o.Addr, clientName(ot, o))
 	}
@@ -252,6 +254,9 @@ func (ControllerOwnerCheck) Run(ctx context.Context, env Env) Result {
 			r.Evidence = append(r.Evidence, fmt.Sprintf("pid %d: %s", o.PID, o.Exe))
 		}
 		return r
+	case foreign.System:
+		return Result{Status: StatusOK, Summary: fmt.Sprintf(ot.system, o.Addr, o.Unit),
+			Evidence: []string{fmt.Sprintf("pid %d: %s", o.PID, orDash(o.Exe))}}
 	case foreign.Foreign:
 		r := Result{Status: StatusFail, Summary: byClient(o, ot.foreign, ot.foreignAnon, o.Addr)}
 		if o.PID > 0 {
@@ -280,18 +285,19 @@ func (ControllerOwnerCheck) Run(ctx context.Context, env Env) Result {
 
 // ownerTexts are the texts of the owner check and the evidence labels.
 type ownerTexts struct {
-	title, ok, foreign, nobody, unavailable  string
-	foreignAnon, fixAnon, notJudgedAnon      string // the client is not known
-	evParent, evWorkDir, evSafePaths, evWhy  string
-	fix                                      string
-	labelManaged, labelForeign, labelUnknown string
-	anotherMihomo, notJudged, evWouldBe      string
-	labelController                          string
+	title, ok, system, foreign, nobody, unavailable string
+	foreignAnon, fixAnon, notJudgedAnon             string // the client is not known
+	evParent, evWorkDir, evSafePaths, evWhy         string
+	fix                                             string
+	labelManaged, labelForeign, labelUnknown        string
+	anotherMihomo, notJudged, evWouldBe             string
+	labelController                                 string
 }
 
 var zhOwnerTexts = ownerTexts{
 	title:           "控制端口归属",
 	ok:              "%s 是 Twinnel 管理的 mihomo",
+	system:          "%s 是本机的系统服务 %s，还没有接管",
 	foreign:         "%s 被另一个 mihomo 占用（看起来是 %s）",
 	foreignAnon:     "%s 被另一个 mihomo 占用",
 	fixAnon:         "退出占着端口的那个 mihomo（并关掉它的开机自启），或把 Twinnel 的控制端口换到空闲端口",
@@ -315,6 +321,7 @@ var zhOwnerTexts = ownerTexts{
 var enOwnerTexts = ownerTexts{
 	title:           "Controller owner",
 	ok:              "%s is the mihomo Twinnel manages",
+	system:          "%s is this machine's own service %s, not taken over yet",
 	foreign:         "%s is taken by another mihomo (it looks like %s)",
 	foreignAnon:     "%s is taken by another mihomo",
 	fixAnon:         "Quit the program that runs that mihomo (and turn off its launch at login), or move Twinnel's controller to a free port",
