@@ -303,7 +303,7 @@ func (e *Engine) currentController(st *store.Settings) Controller {
 			cands = append(cands, s)
 		}
 	}
-	if b, err := readConfined(st.Mihomo.ConfigFile); err == nil {
+	if b, err := readConfined(e.runningConfig(st)); err == nil {
 		s, _ := topLevel(b, "secret")
 		add(s)
 	}
@@ -435,7 +435,7 @@ func (e *Engine) Status(ctx context.Context) (rpc.Status, error) {
 	}
 	out.Mihomo.ConfigPath = st.Mihomo.ConfigFile
 	out.Mihomo.Controller = st.Mihomo.Controller
-	out.Mihomo.DNSMode = e.dnsMode.of(st.Mihomo.ConfigFile)
+	out.Mihomo.DNSMode = e.dnsMode.of(e.runningConfig(st))
 	if bin, err := e.mihomoBinary(st); err == nil {
 		out.Mihomo.Binary = bin
 	}

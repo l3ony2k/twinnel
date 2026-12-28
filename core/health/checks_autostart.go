@@ -53,7 +53,16 @@ func (CompetitorAutostart) Run(ctx context.Context, env Env) Result {
 	}
 	var helperIDs, manual, clients []string
 	seen := map[string]bool{}
+	// The machine's own mihomo service, not taken over yet, is what runs the
+	// network: not a competitor.
+	own := ""
+	if o, ok := ownerOf(ctx, env); ok && o.IsSystem() {
+		own = o.Unit
+	}
 	for _, e := range es {
+		if own != "" && e.Name == own {
+			continue
+		}
 		state := A.off
 		if e.Enabled {
 			state = A.on

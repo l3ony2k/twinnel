@@ -406,7 +406,7 @@ func (e *Engine) install(ctx context.Context, st *store.Settings, cfg []byte, ap
 	if !cr.Changed && !p.Force {
 		// Nothing to send, but not "ok" while another program's mihomo
 		// holds the controller.
-		if o := e.recentOwner(ctx); o.IsForeign() {
+		if o := e.recentOwner(ctx); o.NotOurs() {
 			res.Foreign = &o
 			res.Warnings = append(res.Warnings, foreignIdleWarning(o))
 		}
@@ -437,7 +437,7 @@ func (e *Engine) install(ctx context.Context, st *store.Settings, cfg []byte, ap
 
 	// Preflight: never write for, or reload, another program's mihomo on
 	// the controller address (Clash Party, Clash Verge Rev…).
-	if o := e.ControllerOwner(ctx); o.IsForeign() {
+	if o := e.ControllerOwner(ctx); o.NotOurs() {
 		res.Foreign = &o
 		return e.fail(res, start, foreignError(o))
 	}

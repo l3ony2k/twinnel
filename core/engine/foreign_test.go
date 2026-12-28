@@ -276,3 +276,36 @@ func TestMoveController(t *testing.T) {
 		t.Errorf("owner after move: %+v", o)
 	}
 }
+
+// The machine's own mihomo service, not taken over: read as the user's
+// mihomo (its secret, no foreign state), never written or reloaded.
+func TestSystemServiceControllerIsReadNotWritten(t *testing.T) {
+	h := newHarness(t)
+	owners := &portOwners{}
+	h.e.PortOwner = owners.lookup
+	home := t.TempDir()
+	if err := os.WriteFile(home+"/config.yaml", []byte("secret: unit-secret\ndns:\n  enable: true\n  enhanced-mode: fake-ip\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	owners.set(h.ctlPort(), &foreign.Process{PID: 5150, Exe: "/usr/bin/mihomo", Args: []string{"/usr/bin/mihomo", "-d", home}, Unit: "mihomo.service"})
+	st, err := h.e.Status(context.Background())
+	if err != nil || !st.Mihomo.Owner.IsSystem() || st.Mihomo.Owner.IsForeign() || st.Mihomo.Owner.Unit != "mihomo.service" {
+		t.Fatalf("owner: %+v %v", st.Mihomo.Owner, err)
+	}
+	if st.Mihomo.DNSMode != "fake-ip" {
+		t.Errorf("dns mode %q", st.Mihomo.DNSMode)
+	}
+	if c, err := h.e.ControllerCredentials(); err != nil || c.Secret != "unit-secret" {
+		t.Errorf("credentials: %+v %v", c, err)
+	}
+	reloads, _, _ := h.ctrl.State()
+	before := h.disk()
+	h.e.PutLayer(rpc.LayerPutParams{ID: "my-rules", Content: "+rules:\n  - DOMAIN-SUFFIX,example.net,DIRECT\n"})
+	r, err := h.e.Apply(context.Background(), rpc.ApplyParams{Reason: "test"})
+	if !errors.Is(err, ErrForeignController) || r.Written || r.Reloaded {
+		t.Errorf("apply: %+v %v", r, err)
+	}
+	if after, _, _ := h.ctrl.State(); len(after) != len(reloads) || !bytes.Equal(h.disk(), before) {
+		t.Error("wrote or reloaded a mihomo that is not taken over")
+	}
+}

@@ -32,6 +32,9 @@ type Process struct {
 	// ParentExe is the parent's executable (a GUI client starts its core
 	// as a child: Clash Party.exe → mihomo.exe).
 	ParentExe string `json:"parent_exe,omitempty"`
+	// Unit is the systemd system service the process runs in
+	// ("mihomo.service"); "" for a user's program.
+	Unit string `json:"unit,omitempty"`
 }
 
 // Client is a known program that runs its own mihomo.
@@ -123,6 +126,27 @@ func WorkDir(p Process) string {
 	return p.Cwd
 }
 
+// ConfigFile is the config file p runs: its -f argument, else config.yaml
+// in its home; "" when the home is not known.
+func ConfigFile(p Process) string {
+	home := WorkDir(p)
+	file := "config.yaml"
+	for i, a := range p.Args {
+		if a == "-f" && i+1 < len(p.Args) {
+			file = p.Args[i+1]
+		} else if v, ok := strings.CutPrefix(a, "-f="); ok {
+			file = v
+		}
+	}
+	if filepath.IsAbs(file) {
+		return file
+	}
+	if !filepath.IsAbs(home) {
+		return ""
+	}
+	return filepath.Join(home, file)
+}
+
 // Verdict is who owns the controller.
 type Verdict string
 
@@ -132,6 +156,11 @@ const (
 	Managed Verdict = "managed"
 	// Foreign: another program's mihomo. Never reload it.
 	Foreign Verdict = "foreign"
+	// System: this machine's own mihomo, a system service that Twinnel has
+	// not taken over (a distribution's mihomo.service). Reading it and
+	// switching its nodes and mode is what the user expects, as without
+	// the helper; its config is not Twinnel's to write or reload.
+	System Verdict = "system"
 	// Unknown: nothing listens, or the owner could not be read. Twinnel
 	// goes on as before (a refused reload still turns it Foreign).
 	Unknown Verdict = "unknown"
@@ -154,9 +183,13 @@ type Owner struct {
 	Parent  string  `json:"parent,omitempty"` // the parent's executable
 	// WorkDir is the other mihomo's home: its -d / cwd, or the directory
 	// its SAFE_PATHS error allowed.
-	WorkDir string    `json:"work_dir,omitempty"`
-	Via     string    `json:"via,omitempty"`
-	At      time.Time `json:"at,omitzero"`
+	WorkDir string `json:"work_dir,omitempty"`
+	// Unit is the system service it runs in (System), and Config its
+	// config file.
+	Unit   string    `json:"unit,omitempty"`
+	Config string    `json:"config,omitempty"`
+	Via    string    `json:"via,omitempty"`
+	At     time.Time `json:"at,omitzero"`
 	// Detail is the raw evidence for logs and reports (the reload error
 	// with its SAFE_PATHS text); never shown as the message.
 	Detail string `json:"detail,omitempty"`
@@ -165,6 +198,14 @@ type Owner struct {
 // IsForeign reports whether o names another program's mihomo.
 func (o *Owner) IsForeign() bool { return o != nil && o.Verdict == Foreign }
 
+// IsSystem reports whether o is the machine's own mihomo service, not
+// taken over yet.
+func (o *Owner) IsSystem() bool { return o != nil && o.Verdict == System }
+
+// NotOurs reports whether Twinnel must not write the config of, or reload,
+// the mihomo of o.
+func (o *Owner) NotOurs() bool { return o.IsForeign() || o.IsSystem() }
+
 // Who names the program in an English sentence about it ("… is held by
 // Who's mihomo"): its product name, else "another program". Sentences
 // that already say "another mihomo" use it instead of Label, so the
@@ -172,6 +213,9 @@ func (o *Owner) IsForeign() bool { return o != nil && o.Verdict == Foreign }
 func (o Owner) Who() string {
 	if n := o.Client.Name(); n != "" {
 		return n
+	}
+	if o.Unit != "" {
+		return o.Unit
 	}
 	return "another program"
 }
@@ -189,6 +233,8 @@ func (o Owner) Label() string {
 		} else {
 			parts = append(parts, "another mihomo")
 		}
+	case System:
+		parts = append(parts, o.Unit)
 	}
 	if o.PID > 0 {
 		parts = append(parts, "pid "+strconv.Itoa(o.PID))
@@ -244,6 +290,9 @@ func Classify(addr string, p *Process, exp Expect, now time.Time) Owner {
 	// a known client's even though its path could not be read.
 	if p.Exe != "" || o.Client != "" {
 		o.Verdict = Foreign
+	}
+	if o.Verdict == Foreign && o.Client == "" && p.Unit != "" {
+		o.Verdict, o.Unit, o.Config = System, p.Unit, ConfigFile(*p)
 	}
 	return o
 }

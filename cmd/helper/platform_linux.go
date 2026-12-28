@@ -117,7 +117,7 @@ func healthOptions(e *engine.Engine, opts *options) linux.Options {
 	// 防泄漏's groups and 定期检测: the same rule the CLI doctor uses.
 	settings.ApplyUserChoices(st.LeakGuardGroups, st.HealthEgress)
 	o.Controller = st.Mihomo.Controller
-	o.ConfigPath = st.Mihomo.ConfigFile
+	o.ConfigPath = e.RunningConfig(st)
 	o.TailscaleBin = st.Tailscale.Binary
 	if e.Secrets != nil {
 		if s, err := e.Secrets.Get(store.SecretController); err == nil {
