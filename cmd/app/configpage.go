@@ -1930,7 +1930,7 @@ func diffSeparator(c *ui.Context, sep ui.Element, s *editor.DiffSeparator) {
 				fn()
 			}
 			chevron := func(dir int, label string, fn func()) {
-				b := ui.ButtonBase(c).Key(label).Size(20, 20).Radius(4).Label(label).Tooltip(label)
+				b := ui.ButtonBase(c).Key(label).Size(20, 20).Radius(corner(4)).Label(label).Tooltip(label)
 				if b.Hovered() {
 					b.Background(ct.Text.Alpha(0.08))
 				}
@@ -1964,7 +1964,7 @@ func diffSeparator(c *ui.Context, sep ui.Element, s *editor.DiffSeparator) {
 				chevron(-1, T.DiffExpandUp, s.ExpandUp)
 			}
 			label := i18n.F(T.DiffUnchanged, s.Lines)
-			b := ui.ButtonBase(c).Key("all").Padding(2, 4).Radius(4).Label(T.DiffExpandAll + T.LabelSep + label)
+			b := ui.ButtonBase(c).Key("all").Padding(2, 4).Radius(corner(4)).Label(T.DiffExpandAll + T.LabelSep + label)
 			b.Children(func() { ui.Text(c, label).FontSize(plat.smallSize).TextColor(t.TextMuted) })
 			if b.Clicked() {
 				s.ExpandAll()

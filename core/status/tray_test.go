@@ -1,9 +1,9 @@
 package status
 
 import (
-	"strings"
 	"testing"
 
+	"github.com/l3ony2k/twinnel/core/i18n"
 	"github.com/l3ony2k/twinnel/core/mihomo"
 	"github.com/l3ony2k/twinnel/core/tailscale"
 )
@@ -60,11 +60,20 @@ func TestTrayIconFor(t *testing.T) {
 }
 
 func TestTrayToolTip(t *testing.T) {
-	s := Snapshot{Level: LevelError, Reasons: []Reason{{Level: LevelWarn, Text: "w"}, {Level: LevelError, Text: "e"}}}
-	if got := TrayToolTip(s); !strings.HasSuffix(got, " · e") {
-		t.Errorf("tooltip %q", got)
-	}
-	if got := TrayToolTip(Snapshot{Level: LevelOK}); strings.Count(got, " · ") != 1 {
-		t.Errorf("ok tooltip %q", got)
+	defer i18n.Set("zh-Hans")
+	i18n.Set("en")
+	for _, c := range []struct {
+		s    Snapshot
+		want string
+	}{
+		{Snapshot{Level: LevelOK}, "Twinnel"},
+		{Snapshot{}, "Twinnel"},
+		{Snapshot{Level: LevelError, Reasons: []Reason{{Level: LevelWarn, Text: "w"}, {Level: LevelError, Text: "e"}}}, "Twinnel\ne"},
+		{Snapshot{Level: LevelError, Reasons: []Reason{{Level: LevelError, Text: "long", Count: 4, Fail: 3, Warn: 1}}}, "Twinnel\n3 failed, 1 warning"},
+		{Snapshot{Level: LevelWarn, Reasons: []Reason{{Level: LevelWarn, Text: "2 issues", Count: 2, Warn: 2}}}, "Twinnel\n2 issues"},
+	} {
+		if got := TrayToolTip(c.s); got != c.want {
+			t.Errorf("tooltip %q, want %q", got, c.want)
+		}
 	}
 }

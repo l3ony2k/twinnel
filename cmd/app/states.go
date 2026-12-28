@@ -219,7 +219,7 @@ func skeletonRows(c *ui.Context, rows int) {
 	fill := pal(t).code
 	bar := func(h float32, part float32) {
 		ui.Row(c).Children(func() {
-			ui.Box(c).Height(h).Radius(4).Background(fill).Basis(0).Grow(part)
+			ui.Box(c).Height(h).Radius(corner(4)).Background(fill).Basis(0).Grow(part)
 			ui.Box(c).Basis(0).Grow(1 - part)
 		})
 	}
@@ -267,7 +267,7 @@ func (a *app) loadingBox(c *ui.Context, key string, height float32) ui.Element {
 		ui.Column(c).Grow(1).Gap(10).Padding(12, 14).AccessHidden(true).Children(func() {
 			for _, part := range []float32{0.6, 0.45, 0.7} {
 				ui.Row(c).Children(func() {
-					ui.Box(c).Height(8).Radius(4).Background(fill).Basis(0).Grow(part)
+					ui.Box(c).Height(8).Radius(corner(4)).Background(fill).Basis(0).Grow(part)
 					ui.Box(c).Basis(0).Grow(1 - part)
 				})
 			}

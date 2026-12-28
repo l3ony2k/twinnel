@@ -123,6 +123,15 @@ func ovKV(c *ui.Context, label string, body func()) {
 	})
 }
 
+// ovMissing is a card row whose value can't be read: its label stays, so
+// the grid never shows a hole, and why (or a dash) stands for the value.
+func ovMissing(c *ui.Context, label, why string) {
+	if why == "" {
+		why = "—"
+	}
+	ovKV(c, label, func() { ui.Text(c, why).TextColor(c.Theme().TextMuted).SingleLine().Shrink(1) })
+}
+
 // ovPair puts two cards side by side, equal widths and heights, or one
 // above the other when the page is too narrow for both.
 func ovPair(c *ui.Context, side bool, left, right func() ui.Element) {
@@ -476,10 +485,12 @@ func cpuText(p *status.Process) string {
 // processSlots are a daemon's shared rows in its card: memory and CPU,
 // then how long it has run; none without a process.
 func processSlots(c *ui.Context, rows ovRows, p *status.Process, now time.Time) {
+	T := i18n.T
 	if p == nil {
+		rows[slotProcess] = func() { ovMissing(c, T.OvProcess, "") }
+		rows[slotUptime] = func() { ovMissing(c, T.OvUptime, "") }
 		return
 	}
-	T := i18n.T
 	rows[slotProcess] = func() {
 		ovKV(c, T.OvProcess, func() {
 			num(ui.Text(c, status.Bytes(p.RSS)+" · "+cpuText(p))).SingleLine().Shrink(1)
@@ -572,6 +583,7 @@ func (a *app) mihomoRows(c *ui.Context, s status.Snapshot) ovRows {
 		})
 	}
 	processSlots(c, rows, m.Process, s.Time)
+	rows[slotExit] = func() { ovMissing(c, T.Exit, "") }
 	if p := m.Primary; p != nil {
 		// Where traffic leaves: the node and its delay; the route to it
 		// on hover.
@@ -584,9 +596,19 @@ func (a *app) mihomoRows(c *ui.Context, s status.Snapshot) ovRows {
 			})
 		}
 	}
-	if d := dnsModeText(m.DNSMode); d != "" {
-		rows[slotDNS] = func() { ovKV(c, T.OvDNS, func() { monoText(c, d).SingleLine() }) }
+	rows[slotDNS] = func() {
+		if d := dnsModeText(m.DNSMode); d != "" {
+			ovKV(c, T.OvDNS, func() { monoText(c, d).SingleLine() })
+			return
+		}
+		// Only the helper can read it (status.SetHelper).
+		why := ""
+		if s.Helper.State.Down() {
+			why = T.NeedsHelper
+		}
+		ovMissing(c, T.OvDNS, why)
 	}
+	rows[slotAddr] = func() { ovMissing(c, T.OvProxyPort, "") }
 	if ports := portsText(m.Config); ports != "" {
 		rows[slotAddr] = func() {
 			ovKV(c, T.OvProxyPort, func() { monoText(c, ports).SingleLine().Shrink(1).Selectable() })
@@ -665,8 +687,10 @@ const tailscaleAdminURL = "https://login.tailscale.com/admin/machines"
 
 // tsCardRows are the Tailscale card's rows by slot (ovGrid): the
 // shared ones, then 出口节点, MagicDNS and 本机 across from mihomo's 出口,
-// DNS and 代理端口, then Tailnet, 密钥到期 and 安装. Down or logged out,
-// the card is one body instead.
+// DNS and 代理端口, then IP and Tailnet across from 模式 and TUN: as
+// many rows as mihomo's. A key about to expire is said on 状态, in the
+// state's place: a half-width card has no room for both and the button.
+// Its date, and how Tailscale was installed, are on the devices page. Down or logged out, the card is one body instead.
 func (a *app) tsCardRows(c *ui.Context, s status.Snapshot) ovRows {
 	t := c.Theme()
 	T := i18n.T
@@ -681,6 +705,14 @@ func (a *app) tsCardRows(c *ui.Context, s status.Snapshot) ovRows {
 	}
 	rows[slotState] = func() {
 		ovKV(c, T.State, func() {
+			if st.KeyExpiresWithin(s.Time, status.KeyExpiryWarning) {
+				left := status.Until(s.Time, *st.KeyExpiry)
+				num(ui.Text(c, i18n.F(T.OvKeyExpires, left))).TextColor(pal(t).warnText).SingleLine().Shrink(1).
+					Tooltip(st.KeyExpiry.Local().Format("2006-01-02"))
+				ui.Spacer(c)
+				a.tsReauthButton(c, s)
+				return
+			}
 			ui.Text(c, T.TSState(st.BackendState)).SingleLine().Shrink(0)
 			if st.Version != "" {
 				monoText(c, shortTSVersion(st.Version)).TextColor(t.TextMuted).SingleLine().Shrink(1)
@@ -719,25 +751,6 @@ func (a *app) tsCardRows(c *ui.Context, s status.Snapshot) ovRows {
 		rows[slotOwn(own)] = func() {
 			ovKV(c, T.OvTailnet, func() { monoText(c, st.Tailnet).SingleLine().Shrink(1).Selectable() })
 		}
-		own++
-	}
-	if st.KeyExpiry != nil {
-		exp := st.KeyExpiry.Local().Format("2006-01-02") + " (" + status.Until(s.Time, *st.KeyExpiry) + ")"
-		rows[slotOwn(own)] = func() {
-			kvWith(c, T.KeyExpiry, func() {
-				e := num(ui.Text(c, exp)).SingleLine().Shrink(1)
-				if st.KeyExpiresWithin(s.Time, status.KeyExpiryWarning) {
-					e.TextColor(pal(t).warnText)
-					a.tsReauthButton(c, s)
-				}
-			})
-		}
-		own++
-	}
-	rows[slotOwn(own)] = func() {
-		ovKV(c, T.Install, func() { // wraps: long in some languages, and the card is half wide
-			ui.Text(c, T.InstallKind(string(ts.Install.Kind))+sourceSuffix(ts.Install.Source)).Grow(1).Wrap().LineHeight(lineText).Selectable()
-		})
 	}
 	return rows
 }

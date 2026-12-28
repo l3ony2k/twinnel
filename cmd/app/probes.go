@@ -40,6 +40,12 @@ type machineProbes interface {
 	// processes lists the running processes (ps), for the overview's
 	// memory, CPU and uptime of mihomo and tailscaled.
 	processes(ctx context.Context) ([]status.ProcessEntry, error)
+	// desktopColors are the colors the desktop's theme declares (Linux);
+	// desktopStamp tells whether the user's style sheet changed since, and
+	// reloadDesktop has the next desktopColors see it. Main thread.
+	desktopColors() desktopColors
+	desktopStamp() desktopStamp
+	reloadDesktop()
 }
 
 // hostProbes reads the real machine. Tests replace it with a probe set
@@ -168,6 +174,11 @@ func (p *shotProbes) healthEnv(_ status.Config, settings health.Settings) health
 		return common.ParseTailscaleStatus(b)
 	}}
 }
+
+// A shot shows the platform's own palette, not the owner's theme.
+func (p *shotProbes) desktopColors() desktopColors { return nil }
+func (p *shotProbes) desktopStamp() desktopStamp   { return desktopStamp{} }
+func (p *shotProbes) reloadDesktop()               {}
 
 func (p *shotProbes) liveSetup() liveSetup { return liveSetup{} }
 

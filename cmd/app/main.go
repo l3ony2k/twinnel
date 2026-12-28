@@ -74,6 +74,7 @@ type app struct {
 	settings  settingsForm
 	logs      logsView
 	events    eventLog      // the helper's events, for 日志 → Twinnel (eventlog.go)
+	desktop   desktopLook   // the desktop's own colors (skin.go)
 	probes    machineProbes // reads of this computer (probes.go); fixtures in shot mode
 	shotMode  bool          // TWINNEL_SHOTS: the panel draws its own background
 	// panelShotH is the content height shot mode's panel was last sized
@@ -235,6 +236,8 @@ func newApp(getenv func(string) string) (*app, error) {
 }
 
 func (a *app) ready() {
+	setCorners(a.cfg.SquareCorners)
+	a.followDesktopTheme()
 	a.applyLang()
 	mygo.App.OnLocaleChanged(func(string) { a.applyLang() }) // the system's languages changed
 	if a.shotMode {
@@ -551,19 +554,6 @@ func (a *app) winHeight() int {
 		return 1500 // the shots capture the visible part only
 	}
 	return 660
-}
-
-// applyTheme sets the app's theme (platform.go) for the system's
-// appearance, or TWINNEL_THEME's when set. Main thread.
-func (a *app) applyTheme(c *ui.Context) {
-	dark := c.Theme().Dark
-	switch a.theme {
-	case "dark":
-		dark = true
-	case "light":
-		dark = false
-	}
-	c.SetTheme(systemTheme(dark, c.Preferences()))
 }
 
 // stateKey keeps the window's place and size across launches, except in

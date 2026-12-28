@@ -24,6 +24,7 @@ var en = Strings{
 	ReasonTSStopped:      "Tailscale is disconnected",
 	ReasonTSExitNode:     "Tailscale uses exit node “%s”, which may conflict with the proxy",
 	ReasonTSKeyExpiry:    "Tailscale key expires %s",
+	OvKeyExpires:         "Key expires %s",
 	ReasonTSHealth:       "Tailscale: %s",
 	ReasonTSSystemVPN:    "Tailscale uses the system VPN slot; tailscaled is recommended",
 	ReasonHealthWarn:     "Health: %d warning{s}",
@@ -667,6 +668,10 @@ var enWindow = WindowStrings{
 	Language:       "Language",
 	LanguageLabel:  "App language",
 	LanguageSystem: "System",
+
+	ThemeLabel:   "Theme",
+	ThemeGray:    "Twinnel Gray",
+	RoundCorners: "Rounded corners",
 
 	LabelSep: ": ",
 	CountF:   "%s (%d)",

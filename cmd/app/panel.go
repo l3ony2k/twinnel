@@ -52,7 +52,7 @@ func (a *app) panelView(c *ui.Context) {
 	case plat.fluent: // Windows 10 (no Acrylic): Windows rounds and outlines the flyout itself
 		box.Background(t.Background)
 	default:
-		box.Background(t.Background).Radius(plat.groupRadius+2).Border(1, pal(t).groupLine)
+		box.Background(t.Background).Radius(corner(plat.groupRadius+2)).Border(1, pal(t).groupLine)
 	}
 	box.Padding(panelInset).Gap(moduleGap).Children(func() {
 		a.panelHeader(c, s)
@@ -107,7 +107,7 @@ func panelModule(c *ui.Context, body func()) {
 	if t.Dark {
 		fill = ui.RGBA(255, 255, 255, 0.06)
 	}
-	ui.Column(c).Padding(moduleInset).Radius(moduleRad).Background(fill).Shrink(0).Children(body)
+	ui.Column(c).Padding(moduleInset).Radius(corner(moduleRad)).Background(fill).Shrink(0).Children(body)
 }
 
 // panelRow is a row of the flyout on its grid: the leading column, the
@@ -116,7 +116,7 @@ func panelModule(c *ui.Context, body func()) {
 func panelRow(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
 	row := ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingX(rowInset).MinHeight(panelRowH).
-		Radius(moduleRad - moduleInset).Label(label).Focusable()
+		Radius(corner(moduleRad - moduleInset)).Label(label).Focusable()
 	if (row.Hovered() || row.Focused()) && !row.IsDisabled() {
 		row.Background(t.Text.Alpha(0.08))
 	}
@@ -126,13 +126,17 @@ func panelRow(c *ui.Context, label string) ui.Element {
 // panelMenuRow is a panelRow that opens a native menu just below it: a
 // host carries the menu (menuBelow) and the row, which the caller fills,
 // shows the host's hover and focus. disabled turns the menu off.
+// Every menu of the flyout opens through it: panelBlurCloses needs to know.
 func panelMenuRow(c *ui.Context, label string, disabled bool, items func(m *ui.Menu)) ui.Element {
 	t := c.Theme()
-	host := menuBelow(ui.Column(c).Label(label).Disabled(disabled).FocusRing(false).Menu(items))
+	host := menuBelow(ui.Column(c).Label(label).Disabled(disabled).FocusRing(false).Menu(func(m *ui.Menu) {
+		panelMenuAt = time.Now()
+		items(m)
+	}))
 	var row ui.Element
 	host.Children(func() {
 		row = ui.Row(c).Gap(8).AlignItems(ui.Center).PaddingX(rowInset).MinHeight(panelRowH).
-			Radius(moduleRad - moduleInset)
+			Radius(corner(moduleRad - moduleInset))
 		if (host.Hovered() || host.Focused()) && !host.IsDisabled() {
 			row.Background(t.Text.Alpha(0.08))
 		}
@@ -200,7 +204,7 @@ func (a *app) panelAttention(c *ui.Context, s status.Snapshot) {
 		}
 	}
 	health := a.healthAttention(s)
-	helper := s.Helper.State != status.HelperConnected && s.Helper.State != status.HelperUnknown
+	helper := s.Helper.State.Down()
 	if len(reasons) == 0 && !health && !helper {
 		return
 	}
@@ -441,7 +445,7 @@ func (a *app) tunRow(c *ui.Context, s status.Snapshot) {
 		if on {
 			disc, glyph = t.Accent, t.AccentText
 		}
-		ui.Row(c).Size(leadCol, leadCol).Radius(leadCol / 2).Background(disc).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).
+		ui.Row(c).Size(leadCol, leadCol).Radius(corner(leadCol / 2)).Background(disc).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).
 			Children(func() { ui.Icon(c, iconTun).FontSize(iconInline).TextColor(glyph) })
 		ui.Row(c).Gap(4).AlignItems(ui.Center).Grow(1).Children(func() {
 			ui.Text(c, T.Tun).SingleLine()
@@ -525,7 +529,7 @@ func (a *app) panelTailscale(c *ui.Context, s status.Snapshot) {
 		if ph := tsPhaseOf(s); ph == tsRunning || ph == tsStarting {
 			sw := a.tsPowerSwitch(c, s)
 			if !plat.fluent { // Windows: the ToggleSwitch's own size, as TUN's beside it
-				sw.Size(32, 18).Radius(9)
+				sw.Size(32, 18).Radius(corner(9))
 			}
 		}
 	})

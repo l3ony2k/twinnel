@@ -24,6 +24,10 @@ const (
 	HelperConnected
 )
 
+// Down reports whether the helper is known not to answer, for whatever
+// reason.
+func (s HelperState) Down() bool { return s != HelperUnknown && s != HelperConnected }
+
 // Text returns the label of the state.
 func (s HelperState) Text() string {
 	T := i18n.Cur()

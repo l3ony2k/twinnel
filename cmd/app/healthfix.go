@@ -473,7 +473,7 @@ func (a *app) fixSheet(c *ui.Context, s status.Snapshot) {
 		return
 	}
 	open := true
-	ui.Modal(c.Key("fix-sheet"), &open, func() {
+	modal(c.Key("fix-sheet"), &open, func() {
 		t := c.Theme()
 		T := i18n.T
 		ui.Column(c).Gap(12).Width(460).MaxWidth(540).Children(func() {

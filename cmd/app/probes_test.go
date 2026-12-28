@@ -41,6 +41,12 @@ func (f *forbiddenProbes) processes(context.Context) ([]status.ProcessEntry, err
 	f.hit("processes")
 	return nil, nil
 }
+func (f *forbiddenProbes) desktopColors() desktopColors { f.hit("desktopColors"); return nil }
+func (f *forbiddenProbes) desktopStamp() desktopStamp {
+	f.hit("desktopStamp")
+	return desktopStamp{}
+}
+func (f *forbiddenProbes) reloadDesktop() { f.hit("reloadDesktop") }
 func (f *forbiddenProbes) tailscaleAPI() tailscale.API {
 	f.hit("tailscaleAPI")
 	return tailscale.FileAPI("/nonexistent")

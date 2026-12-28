@@ -56,7 +56,6 @@ type StatusStrings struct {
 	KeyRenew string
 
 	// The tray's tooltip: app · level · first reason.
-	TrayTipSep string
 }
 
 var zhStatus = StatusStrings{
@@ -106,8 +105,6 @@ var zhStatus = StatusStrings{
 	RecoveryConnectivity: "连通性测试",
 
 	KeyRenew: "在管理后台续期",
-
-	TrayTipSep: " · ",
 }
 
 var enStatus = StatusStrings{
@@ -157,6 +154,4 @@ var enStatus = StatusStrings{
 	RecoveryConnectivity: "Test Connectivity",
 
 	KeyRenew: "Renew in Admin Console",
-
-	TrayTipSep: " · ",
 }

@@ -223,7 +223,7 @@ func (a *app) aboutComponents(c *ui.Context, s status.Snapshot) {
 	T := i18n.T
 	rep := componentVersions(s, a.about.cliVersion)
 	helper := rep.Helper.Version
-	if helper == "" && s.Helper.State != status.HelperConnected && s.Helper.State != status.HelperUnknown {
+	if helper == "" && s.Helper.State.Down() {
 		helper = s.Helper.State.Text() // 未安装 / 未运行 / 被拒绝
 	}
 	card(c, T.Components, func() {

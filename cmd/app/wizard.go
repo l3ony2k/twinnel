@@ -198,7 +198,7 @@ func (a *app) wizardProgress(c *ui.Context, s status.Snapshot) {
 				}
 				item := ui.Column(c.Key(fmt.Sprint("wp", i))).Gap(6).Grow(1).Basis(0).AlignItems(ui.Center).Label(name)
 				item.Children(func() {
-					bar := ui.Box(c).Height(3).FillWidth().Radius(2)
+					bar := ui.Box(c).Height(3).FillWidth().Radius(corner(2))
 					switch {
 					case i == cur:
 						bar.Background(t.Accent)
@@ -1033,7 +1033,7 @@ func (a *app) wizDone(c *ui.Context, s status.Snapshot) {
 	})
 	cardWith(c, T.WizTrayHead, nil, func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
-			ui.Box(c).Padding(6).Radius(6).Background(pal(t).code).Border(1, pal(t).groupLine).Shrink(0).Children(func() {
+			ui.Box(c).Padding(6).Radius(corner(6)).Background(pal(t).code).Border(1, pal(t).groupLine).Shrink(0).Children(func() {
 				ui.Icon(c, iconTwinnel).FontSize(iconLarge).TextColor(t.Text)
 			})
 			ui.Text(c, a.wizOS().TrayWhere).Wrap().LineHeight(lineText).Grow(1).Shrink(1)

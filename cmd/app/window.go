@@ -323,7 +323,9 @@ func (a *app) pageBody(c *ui.Context, s status.Snapshot) {
 func (a *app) sidebar(c *ui.Context, s status.Snapshot) {
 	t := c.Theme()
 	side := ui.Column(c).Width(a.sideInnerW()).Shrink(0).DragWindow()
-	if !c.Vibrancy() { // an opaque stand-in for the material
+	if look.custom {
+		side.Background(look.sidebar)
+	} else if !c.Vibrancy() { // an opaque stand-in for the material
 		side.Background(ui.Hex("#ebebeb"))
 		if t.Dark {
 			side.Background(ui.Hex("#2a2a2c"))
@@ -563,7 +565,7 @@ func (a *app) trafficChart(c *ui.Context, s status.Snapshot, height float32) {
 		figure := func(label string, col ui.Color, rate int64) {
 			ui.Column(c).Gap(2).Children(func() {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(10, 2).Radius(1).Background(col)
+					ui.Box(c).Size(10, 2).Radius(corner(1)).Background(col)
 					small(c, label)
 				})
 				num(ui.Text(c, status.Rate(rate)).FontSize(plat.figureSize).FontWeight(500))
@@ -666,7 +668,7 @@ func (a *app) trafficChart(c *ui.Context, s status.Snapshot, height float32) {
 				h := hist[i]
 				readout := func(col ui.Color, label string, rate int64) {
 					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.Box(c).Size(8, 2).Radius(1).Background(col)
+						ui.Box(c).Size(8, 2).Radius(corner(1)).Background(col)
 						small(c, label).NoWrap()
 						num(ui.Text(c, status.Rate(rate)).FontSize(plat.calloutSize).NoWrap())
 					})
@@ -1050,9 +1052,15 @@ func (a *app) tailscalePage(c *ui.Context, s status.Snapshot) {
 					kv(c, T.OvTailnet, st.Tailnet)
 				}
 				kv(c, T.OvThisDevice, st.Self.Name)
-				if st.KeyExpiry != nil && st.KeyExpiresWithin(s.Time, status.KeyExpiryWarning) {
+				if st.KeyExpiry != nil {
+					date, left := st.KeyExpiry.Local().Format("2006-01-02"), status.Until(s.Time, *st.KeyExpiry)
 					kvWith(c, T.KeyExpiry, func() {
-						num(ui.Text(c, status.Until(s.Time, *st.KeyExpiry))).TextColor(pal(t).warnText).SingleLine().Shrink(1)
+						if !st.KeyExpiresWithin(s.Time, status.KeyExpiryWarning) {
+							num(ui.Text(c, date+" ("+left+")")).SingleLine().Shrink(1)
+							return
+						}
+						// The time left is what matters now; the button takes the date's room.
+						num(ui.Text(c, left)).TextColor(pal(t).warnText).SingleLine().Shrink(1).Tooltip(date)
 						a.tsReauthButton(c, s)
 					})
 				}
@@ -1300,6 +1308,7 @@ func (a *app) generalCard(c *ui.Context) {
 			}
 		})
 		a.languageRow(c)
+		a.themeRow(c)
 		if f := &a.settings; f.msg != "" && f.failed && !f.mihomoErr {
 			errorNote(c, f.msg)
 		}

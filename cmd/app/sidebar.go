@@ -389,7 +389,7 @@ func sideToggleRadius() float32 {
 	if plat.fluent {
 		return plat.controlRadius
 	}
-	return toolbarItemH / 2
+	return corner(toolbarItemH / 2)
 }
 
 // railRowWidth is a rail row's width: railRowW, Windows' compact items, or
@@ -569,7 +569,7 @@ func railRow(c *ui.Context, it navItem, chosen, active bool) bool {
 			row.Background(navHoverFill(t))
 		}
 	case navNeutral:
-		row.Radius(navSelRadius)
+		row.Radius(corner(navSelRadius))
 		if chosen {
 			row.Background(navNeutralFill(t, active))
 		}

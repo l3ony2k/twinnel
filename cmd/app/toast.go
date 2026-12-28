@@ -61,9 +61,9 @@ func toastSurface(t *ui.Theme) (fill, line, shadow ui.Color) {
 		return ui.Hex("#fcfcfc"), ui.RGBA(0, 0, 0, 0.0578), ui.RGBA(0, 0, 0, 0.14)
 	}
 	if t.Dark {
-		return ui.Hex("#3a3a3c"), ui.RGBA(255, 255, 255, 0.10), ui.RGBA(0, 0, 0, 0.35)
+		return or(look.popup, raised(t, 0.12, ui.Hex("#3a3a3c"))), ui.RGBA(255, 255, 255, 0.10), ui.RGBA(0, 0, 0, 0.35)
 	}
-	return ui.Hex("#ffffff"), ui.RGBA(0, 0, 0, 0.08), ui.RGBA(0, 0, 0, 0.12)
+	return or(look.popup, ui.Hex("#ffffff")), ui.RGBA(0, 0, 0, 0.08), ui.RGBA(0, 0, 0, 0.12)
 }
 
 // toastKind is the toast's type and the text to show: a typeless toast
@@ -118,7 +118,7 @@ func toastView(c *ui.Context, ts ui.Toast) {
 	fill, line, shadow := toastSurface(t)
 	parts := ui.ToastBase(c, ts)
 	root := parts.Root.Row().AlignItems(ui.Center).Gap(8).MinHeight(toastH).MaxWidth(toastMaxW).
-		Padding(4, 14, 4, 12).Radius(toastH/2).Background(fill).Border(1, line).
+		Padding(4, 14, 4, 12).Radius(corner(toastH/2)).Background(fill).Border(1, line).
 		Shadow(0, 8, 24, 0, shadow).Transition(toastMotion)
 	if plat.fluent {
 		root.Radius(8).Shadow(0, 8, 16, 0, shadow)
@@ -189,5 +189,5 @@ func toastCloseRadius() float32 {
 	if plat.fluent {
 		return plat.controlRadius
 	}
-	return toastClose / 2
+	return corner(toastClose / 2)
 }

@@ -47,7 +47,7 @@ func infoTipFor(c *ui.Context, subject, title, body string, more func()) ui.Elem
 	if shotTipOpen != "" && shotTipOpen == body {
 		*open = true
 	}
-	b.Size(infoTipSize, infoTipSize).Padding(0, 0).Radius(infoTipSize/2).Shrink(0).
+	b.Size(infoTipSize, infoTipSize).Padding(0, 0).Radius(corner(infoTipSize/2)).Shrink(0).
 		Background(ui.Transparent).Border(0, ui.Transparent).Expanded(*open)
 	if b.Hovered() || *open {
 		b.Background(t.Text.Alpha(0.08))

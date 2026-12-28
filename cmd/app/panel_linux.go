@@ -24,7 +24,7 @@ import (
 //   - On compositors with wlr-layer-shell (Hyprland, KDE Plasma, Sway) it is
 //     a layer surface that covers the whole output less the bars
 //     (fillWorkArea), transparent but for the panel in its corner. Such a
-//     surface holds the keyboard as long as it shows and so never blurs: a
+//     surface holds the keyboard as long as it shows, but for its own menus: a
 //     click beside the panel lands on the rest of the surface and closes it.
 //   - On X11 it is a utility window at that corner (or at the pointer), and
 //     on GNOME Wayland one where Mutter puts it; both close as they lose the
@@ -84,7 +84,11 @@ func (a *app) openPanelWindow() {
 	a.panel = p
 	fills = fillWorkArea(p.NativeHandle())
 	a.panelFills = fills
-	p.OnBlur(func() { p.Close() })
+	p.OnBlur(func() {
+		if panelBlurCloses(fills, time.Now()) {
+			p.Close()
+		}
+	})
 	p.OnResize(func() { // the content's height came in: keep a bottom corner on the bar
 		if fills {
 			return
