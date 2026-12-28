@@ -118,6 +118,7 @@ twinnel history                     # composed configs; twinnel history rollback
 twinnel kernel check                # mihomo releases: list | check | install | rollback
 twinnel geo status                  # geo databases: status | check | update [--proxy subscription] | auto weekly|off
 twinnel dashboard install           # web dashboard: status | check | install | update | open
+twinnel controller credentials      # mihomo's controller address and secret, for widgets and scripts (--json)
 twinnel service restart mihomo      # services: status | start | stop | restart (mihomo, tailscaled) | install | uninstall (mihomo)
 twinnel settings                    # leak guard, coexist, tailnet resolver, history size, kernel channel, auto-apply
 twinnel tailnet refresh             # re-read the peers now (the helper also polls every 60 s)
