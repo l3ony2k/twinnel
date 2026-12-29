@@ -456,6 +456,19 @@ func orDefault(s, def string) string {
 	return s
 }
 
+// TailnetStarting reports whether `tailscale status --json` was read while
+// tailscaled was still starting (just after boot, before the network is up).
+// It answers then without an error but with no peers and no MagicDNS suffix,
+// which says nothing about the tailnet. Stopped and NeedsLogin are lasting
+// states and don't count; nor does a status without a state.
+func TailnetStarting(statusJSON []byte) bool {
+	var st struct{ BackendState string }
+	if json.Unmarshal(statusJSON, &st) != nil {
+		return false
+	}
+	return st.BackendState == "NoState" || st.BackendState == "Starting"
+}
+
 // TailnetInfoFromStatus builds TailnetInfo from `tailscale status --json`.
 // MagicDNSOff is set when CurrentTailnet.MagicDNSEnabled is false or no
 // MagicDNS suffix is reported.

@@ -71,7 +71,8 @@ func (e *Engine) coexistLayer(ctx context.Context, st *store.Settings) (config.L
 	e.tailnetMu.Lock()
 	info, ok := e.cachedTailnet()
 	if !ok && e.Tailnet != nil {
-		if raw, err := e.Tailnet.Status(ctx); err == nil {
+		// A status from a starting tailscaled is not cached: it is empty.
+		if raw, err := e.Tailnet.Status(ctx); err == nil && !config.TailnetStarting(raw) {
 			if i, err := config.TailnetInfoFromStatus(raw); err == nil {
 				i.Interface = e.tailnetIface(ctx, "")
 				info, ok = i, true
