@@ -104,10 +104,17 @@ func isTunnelIface(name string) bool {
 // recorded but nothing is applied, so the first poll of a new helper, which
 // always reports a change (there is no cache yet), never applies a config
 // on its own, possibly half-way through the user's setup.
+// While tailscaled is starting its status is empty: nothing changes then.
 func (e *Engine) RefreshTailnet(ctx context.Context) (rpc.TailnetRefreshResult, error) {
-	var out rpc.TailnetRefreshResult
+	out, _, err := e.refreshTailnet(ctx)
+	return out, err
+}
+
+// refreshTailnet is RefreshTailnet; starting says that tailscaled was still
+// starting, so the caller should ask again soon.
+func (e *Engine) refreshTailnet(ctx context.Context) (out rpc.TailnetRefreshResult, starting bool, err error) {
 	if e.Tailnet == nil {
-		return out, rpc.Errorf(rpc.CodeFailed, "no tailscale status source")
+		return out, false, rpc.Errorf(rpc.CodeFailed, "no tailscale status source")
 	}
 	raw, err := e.Tailnet.Status(ctx)
 	now := e.now().UTC()
@@ -119,7 +126,10 @@ func (e *Engine) RefreshTailnet(ctx context.Context) (rpc.TailnetRefreshResult, 
 		e.mu.Lock()
 		e.tailnet.LastPoll, e.tailnet.Error = now, err.Error()
 		e.mu.Unlock()
-		return out, err
+		return out, false, err
+	}
+	if config.TailnetStarting(raw) {
+		return e.keepTailnet(now)
 	}
 	e.tailnetMu.Lock()
 	old, had := e.cachedTailnet()
@@ -134,7 +144,7 @@ func (e *Engine) RefreshTailnet(ctx context.Context) (rpc.TailnetRefreshResult, 
 	// a client that saw this poll knows it can no longer start an apply.
 	st, serr := e.Store.Settings()
 	if serr != nil {
-		return out, serr
+		return out, false, serr
 	}
 	_, active := st.ActiveSubscription()
 	autoApply := out.Changed && active && st.Tailscale.Coexist && *st.AutoApply && st.Drift == nil && e.appliedBefore()
@@ -151,7 +161,25 @@ func (e *Engine) RefreshTailnet(ctx context.Context) (rpc.TailnetRefreshResult, 
 			out.Apply = r
 		}
 	}
-	return out, nil
+	return out, false, nil
+}
+
+// keepTailnet answers a poll made while tailscaled was starting with the
+// tailnet known from before.
+func (e *Engine) keepTailnet(now time.Time) (out rpc.TailnetRefreshResult, starting bool, err error) {
+	st, err := e.Store.Settings()
+	if err != nil {
+		return out, true, err
+	}
+	e.tailnetMu.Lock()
+	info, _ := e.cachedTailnet()
+	e.tailnetMu.Unlock()
+	out.Tailnet = rpc.TailnetStatus{Peers: info.PeerShortNames, Suffix: info.MagicDNSSuffix, Interface: info.Interface, LastPoll: now}
+	e.mu.Lock()
+	e.tailnet = out.Tailnet
+	e.mu.Unlock()
+	out.Tailnet.Coexist = st.Tailscale.Coexist
+	return out, true, nil
 }
 
 // appliedBefore: Twinnel has written a config before (any history entry).
@@ -160,18 +188,43 @@ func (e *Engine) appliedBefore() bool {
 	return ok && err == nil
 }
 
-func (e *Engine) tailnetLoop(ctx context.Context) {
+// tailnetRetryFirst is the first wait before asking a starting tailscaled
+// again. It is usually up within seconds of the network.
+const tailnetRetryFirst = 2 * time.Second
+
+// tailnetWait is how long the poll loop waits: the poll interval, or while
+// tailscaled is starting first, doubled for each earlier retry, up to the
+// interval (it stays in that state for as long as there is no network).
+func tailnetWait(interval, first time.Duration, retries int) time.Duration {
+	wait := first
+	for ; retries > 0 && wait < interval; retries-- {
+		wait *= 2
+	}
+	return min(wait, interval)
+}
+
+func (e *Engine) tailnetLoop(ctx context.Context) { e.pollTailnet(ctx, tailnetRetryFirst) }
+
+func (e *Engine) pollTailnet(ctx context.Context, retryFirst time.Duration) {
 	if e.Tailnet == nil {
 		return
 	}
+	retries := 0
 	for {
 		st, err := e.Store.Settings()
 		interval := time.Minute
 		if err == nil {
 			interval = time.Duration(st.Tailscale.PollSeconds) * time.Second
 			if st.Tailscale.Coexist {
-				if _, err := e.RefreshTailnet(ctx); err != nil && ctx.Err() == nil {
+				_, starting, err := e.refreshTailnet(ctx)
+				if err != nil && ctx.Err() == nil {
 					e.log().Debug("tailnet poll", "err", err)
+				}
+				if starting {
+					interval = tailnetWait(interval, retryFirst, retries)
+					retries++
+				} else {
+					retries = 0
 				}
 			}
 		}

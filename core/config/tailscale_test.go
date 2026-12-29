@@ -368,3 +368,19 @@ func TestCoexistSearchDomains(t *testing.T) {
 		}
 	}
 }
+
+func TestTailnetStarting(t *testing.T) {
+	for raw, want := range map[string]bool{
+		`{"BackendState":"NoState"}`:    true,
+		`{"BackendState":"Starting"}`:   true,
+		`{"BackendState":"Running"}`:    false,
+		`{"BackendState":"Stopped"}`:    false,
+		`{"BackendState":"NeedsLogin"}`: false,
+		`{}`:                            false,
+		`not json`:                      false,
+	} {
+		if got := TailnetStarting([]byte(raw)); got != want {
+			t.Errorf("%s: %v", raw, got)
+		}
+	}
+}
